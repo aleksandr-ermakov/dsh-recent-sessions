@@ -367,16 +367,22 @@ assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sor
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
 assert.equal(/sortNow|applyGroupOrder/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
-assert.equal(displayNone.length, 4, "display:none only in the plugin's own recent rules");
+assert.equal(displayNone.length, 5, "display:none only in the plugin's own recent rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
 assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
 assert.ok(code.indexOf(".rs-recent-show{flex:none;display:none") !== -1, "the reveal action is hidden until hover");
+assert.ok(code.indexOf(".rs-recent-manual{display:none") !== -1, "the manual-order badge is hidden while recency sorting is on");
 assert.ok(code.indexOf("@media (hover:none){.rs-recent-show{display:inline-flex}.rs-recent-row .rs-recent-time{display:none}}") !== -1, "touch devices keep the reveal action visible");
 assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
 assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
 assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands the owning group before scrolling");
 assert.ok(code.indexOf("workspaceAncestors") !== -1, "nested groups are expanded through the path chain");
 assert.ok(code.indexOf("rs-reveal-flash") !== -1, "the revealed host row is flashed");
+assert.ok(code.indexOf("row.focus()") !== -1, "the revealed tree row receives focus");
+assert.ok(code.indexOf("data-rs-recent-manual") !== -1, "the header exposes a manual-order badge");
+assert.ok(code.indexOf("paintRecentManual") !== -1, "the badge follows the view order setting");
+assert.ok(code.indexOf('"recent.manual.badge"') !== -1, "the badge text is localized");
+assert.ok(code.indexOf('"recent.manual.hint"') !== -1, "the badge hint is localized");
 assert.ok(code.indexOf('"recent.reveal"') !== -1, "the reveal label is localized");
 assert.ok(code.indexOf('setAttribute("role", "button")') !== -1, "recent rows are containers so they can hold the reveal button");
 

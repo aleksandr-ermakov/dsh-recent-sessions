@@ -82,6 +82,8 @@
           "recent.hour": "h",
           "recent.day": "d",
           "recent.reveal": "Show in tree",
+          "recent.manual.badge": "Manual",
+          "recent.manual.hint": "Group sorting is off: the view order is set to Manual",
         };
         var RU = {
           "recent.title": "Недавние",
@@ -91,6 +93,8 @@
           "recent.hour": "ч",
           "recent.day": "д",
           "recent.reveal": "Показать в дереве",
+          "recent.manual.badge": "Вручную",
+          "recent.manual.hint": "Сортировка групп выключена: в настройках вида выбран режим «Вручную»",
         };
 
         var CSS = [
@@ -115,6 +119,9 @@
           ".rs-recent-chevron{flex:none;width:12px;height:12px;color:var(--dsw-alias-label-tertiary,#8a8f98);transform:rotate(90deg);transition:transform .12s}",
           '.rs-recent[data-collapsed="true"] .rs-recent-chevron{transform:rotate(0)}',
           ".rs-recent-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}",
+          /* Sorting is disabled while the view order is Manual; a small pill says so. */
+          ".rs-recent-manual{display:none;flex:none;align-items:center;height:16px;padding:0 5px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.14));border-radius:8px;color:var(--dsw-alias-label-tertiary,#8a8f98);font-size:10px;line-height:14px;white-space:nowrap}",
+          '.rs-recent[data-manual="true"] .rs-recent-manual{display:inline-flex}',
           /* Per-session status marker in the leading cell, using the host's own
              StateDot visuals: spinner while running, a dot for attention. */
           ".rs-dot{position:relative;display:inline-block;flex:none;width:10px;height:10px}",
@@ -169,6 +176,7 @@
           recentNode: null,
           recentSignature: "",
           recentCollapsed: false,
+          viewManual: false,
         };
         runtime.recentCollapsed = readCollapsed();
 
@@ -506,9 +514,10 @@
         function sortNow() {
           if (disposed) return 0;
           var groups = renderedGroups();
+          runtime.viewManual = viewOrderIsManual();
           var writes = 0;
           if (groups.length > 0) {
-            if (viewOrderIsManual()) {
+            if (runtime.viewManual) {
               writes = clearOrder(groups);
             } else {
               var ranks = ranksNow(groupsAreNested(groups));
@@ -517,6 +526,7 @@
           }
           /* The virtual group follows the same pass: present exactly where groups are. */
           recentNow();
+          paintRecentManual();
           return writes;
         }
 
@@ -742,6 +752,7 @@
             }
             return false;
           }
+          try { row.focus(); } catch (error) { /* not focusable in this host */ }
           try { row.scrollIntoView({ block: "nearest" }); } catch (error) { /* older engines */ }
           flashSessionRow(row);
           return true;
@@ -856,6 +867,11 @@
           label.className = "rs-recent-label";
           label.textContent = translate("recent.title");
           head.appendChild(label);
+          var manual = document.createElement("span");
+          manual.className = "rs-recent-manual";
+          manual.setAttribute("data-rs-recent-manual", "true");
+          manual.textContent = translate("recent.manual.badge");
+          head.appendChild(manual);
           head.addEventListener("click", function (event) {
             if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
             runtime.recentCollapsed = !runtime.recentCollapsed;
@@ -924,6 +940,35 @@
           return 1;
         }
 
+        /**
+         * Show the "Manual" badge while the view order suppresses group sorting.
+         * The badge text and hint are localized; the root attribute drives CSS.
+         */
+        function paintRecentManual() {
+          var node = runtime.recentNode;
+          if (node === null || node === undefined || typeof node.querySelector !== "function") return 0;
+          var badge = node.querySelector("[data-rs-recent-manual]");
+          if (badge === null || badge === undefined) return 0;
+          var manual = runtime.viewManual === true;
+          var text = translate("recent.manual.badge");
+          if (badge.textContent !== text) badge.textContent = text;
+          var hint = translate("recent.manual.hint");
+          if (manual) {
+            if (badge.getAttribute("aria-label") !== hint) {
+              badge.setAttribute("aria-label", hint);
+              badge.setAttribute("title", hint);
+            }
+          } else {
+            if (badge.getAttribute("title") !== null) badge.removeAttribute("title");
+            if (badge.getAttribute("aria-label") !== null) badge.removeAttribute("aria-label");
+          }
+          var current = node.getAttribute("data-manual") === "true";
+          if (current === manual) return 0;
+          if (manual) node.setAttribute("data-manual", "true");
+          else node.removeAttribute("data-manual");
+          return 1;
+        }
+
         /** Repaint state colours, ages and the current-session fill (no rebuild). */
         function paintRecentRows() {
           var node = runtime.recentNode;
@@ -960,6 +1005,7 @@
             }
             writes += paintRecentRowStatus(row, recentRowStatusKind(wanted));
           }
+          writes += paintRecentManual();
           return writes;
         }
 
