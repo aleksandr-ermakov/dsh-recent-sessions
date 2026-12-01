@@ -1,0 +1,416 @@
+/**
+ * Offline self-check for dsh-recent-sessions.
+ *
+ * Loads the real client half in a stubbed browser sandbox (no DOM library) and
+ * exercises the two pure ingredients plus the manifest:
+ *
+ *   - latestByWorkspace(): recency ranking, createdAt fallback, subtree rank,
+ *     archived / subagent / blank exclusions, path-boundary safety;
+ *   - orderGroups(): ordering, ungrouped bucket last, busy-rank interop, and
+ *     the idempotence the no-flicker guarantee rests on;
+ *   - statesOf(): the four colour states and their priority;
+ *   - the flicker contract: the client half contains no timer, and the sorting
+ *     effect depends on the Sessions/Workspaces snapshots only.
+ *
+ * Run: node test/selfcheck.cjs
+ */
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "..");
+const clientPath = path.join(root, "client.js");
+const code = fs.readFileSync(clientPath, "utf8");
+
+/* ---------------------------- sandbox ---------------------------------- */
+
+const reactStub = {
+  createElement: function () { return null; },
+  useSyncExternalStore: function (_subscribe, get) { return get(); },
+  useLayoutEffect: function () {},
+  useEffect: function () {},
+  useState: function (value) { return [value, function () {}]; },
+};
+
+let captured = null;
+const fakeWindow = {
+  localStorage: {
+    store: {},
+    getItem: function (key) { return this.store[key] === undefined ? null : this.store[key]; },
+    setItem: function (key, value) { this.store[key] = String(value); },
+  },
+  __ModuleLoader__: {
+    load: function (entry) { captured = entry; },
+  },
+};
+
+const sandbox = {
+  window: fakeWindow,
+  document: {
+    documentElement: { lang: "ru" },
+    body: null,
+    querySelector: function () { return null; },
+    head: { appendChild: function () {} },
+    createElement: function () { return { dataset: {}, style: {}, remove: function () {} }; },
+  },
+  navigator: { language: "ru" },
+  console: console,
+  Symbol: Symbol,
+  Object: Object,
+  Map: Map,
+  Set: Set,
+  Date: Date,
+  JSON: JSON,
+  Number: Number,
+  String: String,
+  Array: Array,
+  Math: Math,
+  RegExp: RegExp,
+  Error: Error,
+  Promise: Promise,
+  WeakSet: WeakSet,
+};
+vm.createContext(sandbox);
+vm.runInContext(code, sandbox, { filename: clientPath });
+
+assert.ok(captured !== null, "client half did not register a module");
+assert.equal(captured.id, "dsh-recent-sessions");
+
+const mod = captured.factory(function (name) {
+  if (name === "react") return reactStub;
+  throw new Error("module not available in this sandbox: " + name);
+});
+assert.equal(mod.name, "dsh-recent-sessions");
+assert.deepEqual(Array.from(mod.inject), ["slots", "locale"]);
+assert.equal(typeof mod.apply, "function");
+const t = mod.__test;
+
+/* --------------------------- fake elements ----------------------------- */
+
+function el(attrs) {
+  const element = {
+    attrs: Object.assign({}, attrs || {}),
+    style: { order: "" },
+    parentElement: null,
+    getAttribute: function (name) {
+      return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    },
+    setAttribute: function (name, value) { this.attrs[name] = String(value); },
+    removeAttribute: function (name) { delete this.attrs[name]; },
+  };
+  return element;
+}
+
+/* ------------------------- recency ranking ----------------------------- */
+
+function session(id, updatedAt, extra) {
+  return Object.assign({ id: id, updatedAt: updatedAt }, extra || {});
+}
+
+const sessions = {
+  phase: "ready",
+  byId: {
+    a: session("a", 100),
+    b: session("b", 300),
+    c: session("c", 900),
+    blank: session("blank", 5000, { blank: true }),
+    archived: session("archived", 9000, {}),
+    sub: session("sub", 8000, { origin: "subagent" }),
+  },
+};
+const workspaces = {
+  phase: "ready",
+  archivedSessionIds: ["archived"],
+  items: [
+    { workspaceId: "w1", path: "C:\\work\\one", createdAt: 1, sessionIds: ["a"] },
+    { workspaceId: "w2", path: "C:\\work\\two", createdAt: 1, sessionIds: ["b"] },
+    { workspaceId: "w3", path: "C:\\work\\folder", createdAt: 10, sessionIds: ["blank"] },
+    { workspaceId: "w4", path: "C:\\work\\folder\\child", createdAt: 1, sessionIds: ["c"] },
+    { workspaceId: "w5", path: "C:\\work\\old", createdAt: 7, sessionIds: ["archived", "sub"] },
+    { workspaceId: "w6", path: "C:\\work\\folder10", createdAt: 2, sessionIds: [] },
+  ],
+};
+const ranks = t.latestByWorkspace(sessions, workspaces, true);
+
+assert.equal(ranks.get("w1"), 100, "own session recency");
+assert.equal(ranks.get("w2"), 300, "own session recency");
+assert.equal(ranks.get("w3"), 900, "empty workspace ranks by its active subtree, not createdAt");
+assert.equal(ranks.get("w4"), 900, "child keeps its own recency");
+assert.equal(ranks.get("w5"), 7, "archived and subagent sessions are ignored, createdAt remains");
+assert.equal(ranks.get("w6"), 2, "path boundary: folder10 is not a child of folder");
+
+/* Flat grouping: no nesting in the sidebar, so a parent is not boosted by a
+   child that renders as its sibling. */
+const flatRanks = t.latestByWorkspace(sessions, workspaces, false);
+assert.equal(flatRanks.get("w3"), 10, "flat grouping ranks a parent by its own sessions/createdAt");
+assert.equal(flatRanks.get("w4"), 900, "the child keeps its own recency in flat grouping");
+
+/* A three-level chain is boosted bottom-up whatever order the items arrive in. */
+const chain = {
+  phase: "ready",
+  items: [
+    { workspaceId: "top", path: "C:\\a", createdAt: 1, sessionIds: [] },
+    { workspaceId: "mid", path: "C:\\a\\b", createdAt: 2, sessionIds: [] },
+    { workspaceId: "deep", path: "C:\\a\\b\\c", createdAt: 3, sessionIds: ["deepSession"] },
+  ],
+};
+const chainRanks = t.latestByWorkspace(
+  { phase: "ready", byId: { deepSession: session("deepSession", 777) } },
+  { phase: "ready", items: chain.items.slice().reverse() },
+  true
+);
+assert.equal(chainRanks.get("top"), 777, "the root of a chain climbs through two levels");
+assert.equal(chainRanks.get("mid"), 777, "the middle of a chain climbs through one level");
+
+/* An empty workspace with no children falls back to createdAt. */
+const lonely = t.latestByWorkspace(
+  { phase: "ready", byId: {} },
+  { phase: "ready", items: [{ workspaceId: "only", path: "C:\\x", createdAt: 42, sessionIds: [] }] }
+);
+assert.equal(lonely.get("only"), 42, "empty workspace falls back to createdAt");
+
+/* A blank-only workspace also falls back instead of sorting to the bottom. */
+const blankOnly = t.latestByWorkspace(sessions, {
+  phase: "ready",
+  items: [{ workspaceId: "draft", path: "C:\\draft", createdAt: 1234, sessionIds: ["blank"] }],
+});
+assert.equal(blankOnly.get("draft"), 1234, "blank draft does not zero the workspace");
+
+/* ISO createdAt is accepted too. */
+const isoCreated = t.latestByWorkspace(
+  { phase: "ready", byId: {} },
+  { phase: "ready", items: [{ workspaceId: "iso", path: "C:\\iso", createdAt: "2026-01-02T03:04:05.000Z", sessionIds: [] }] }
+);
+assert.equal(isoCreated.get("iso"), Date.parse("2026-01-02T03:04:05.000Z"));
+
+/* --------------------------- group ordering ---------------------------- */
+
+const parent = el({});
+function section(id, busy) {
+  const node = el(busy === undefined ? {} : { "data-busy-rank": String(busy) });
+  node.parentElement = parent;
+  node.dataset = { id: id };
+  return node;
+}
+const s4 = section("w4");
+const s2 = section("w2");
+const s3 = section("w3");
+const s1 = section("w1");
+const ungrouped = section("");
+
+const entries = [
+  { id: "w4", section: s4 },
+  { id: "w2", section: s2 },
+  { id: "w3", section: s3 },
+  { id: "w1", section: s1 },
+  { id: "", section: ungrouped },
+];
+
+const first = t.orderGroups(entries, ranks);
+assert.ok(first > 0, "the first pass must write");
+assert.equal(parent.getAttribute("data-rs-root"), "true", "the parent becomes a flex column");
+/* w4 900 > w3 900 (tie, DOM order w4 first) > w2 300 > w1 100 > ungrouped */
+assert.equal(s4.style.order, "0");
+assert.equal(s3.style.order, "1");
+assert.equal(s2.style.order, "2");
+assert.equal(s1.style.order, "3");
+assert.equal(ungrouped.style.order, "4", "the ungrouped bucket stays last");
+assert.equal(ungrouped.getAttribute("data-rs-rank"), "4");
+
+/* The no-flicker contract: a repeated pass over unchanged data writes nothing. */
+const second = t.orderGroups(entries, ranks);
+assert.equal(second, 0, "a repeated pass must not touch the DOM");
+
+/* Busy-rank interop: the optional urgency band outranks recency. */
+s1.attrs["data-busy-rank"] = "2";
+const third = t.orderGroups(entries, ranks);
+assert.ok(third > 0, "a busy-rank change reorders");
+assert.equal(s1.style.order, "0", "busy band wins over recency");
+assert.equal(s4.style.order, "1");
+
+/* Remove the busy band, everything returns to recency order. */
+delete s1.attrs["data-busy-rank"];
+t.orderGroups(entries, ranks);
+assert.equal(s4.style.order, "0");
+
+/* A single group is never touched (no flex container without siblings). */
+const singleParent = el({});
+const single = section("w1");
+single.parentElement = singleParent;
+assert.equal(t.orderGroups([{ id: "w1", section: single }], ranks), 0);
+
+/* ------------------------------ states -------------------------------- */
+
+const statuses = new Map([
+  ["a", { running: true }],
+  ["b", { running: false, completionUnread: true }],
+  ["c", { running: false, completionUnread: false, pendingInteraction: { kind: "question" } }],
+]);
+const states = t.statesOf(sessions, statuses);
+assert.equal(states.a, "running");
+assert.equal(states.b, "unread");
+assert.equal(states.c, "waiting", "waiting on the user outranks everything");
+assert.equal(states.archived, null, "an archived session without activity has no colour");
+assert.equal(states.blank, undefined, "blank drafts are never coloured");
+assert.equal(states.sub, undefined, "subagent sessions are never coloured");
+
+/* Without statuses the session fields are the fallback. */
+const fallbackStates = t.statesOf(
+  { phase: "ready", byId: { x: session("x", 1, { running: true }), y: session("y", 1, { completed: true }) } },
+  null
+);
+assert.equal(fallbackStates.x, "running");
+assert.equal(fallbackStates.y, "unread");
+
+/* The manual "needs follow-up" feature is gone: nothing can produce it. */
+assert.equal(code.indexOf("followUp") === -1, true, "no follow-up store remains");
+assert.equal(code.indexOf("follow-up") === -1, true, "no follow-up copy remains");
+assert.equal(code.indexOf("data-rs-state=\"followup\"") === -1, true, "no follow-up colour rule remains");
+assert.equal(code.indexOf("rs-dot") === -1, true, "the follow-up dot is gone");
+assert.equal(code.indexOf("session.row.leading") === -1, true, "the leading-slot dot registration is gone");
+assert.equal(code.indexOf("session.menu.item") === -1, true, "the menu item registration is gone");
+
+/* ----------------------------- recent group --------------------------- */
+
+const recentFixture = {
+  phase: "ready",
+  byId: {
+    a: session("a", 100, { title: "Alpha" }),
+    b: session("b", 300),
+    c: session("c", 900, { title: "  Gamma  " }),
+    blank: session("blank", 5000, { blank: true, title: "draft" }),
+    archived: session("archived", 9000, { title: "Old" }),
+    sub: session("sub", 8000, { origin: "subagent", title: "Sub" }),
+    idle: session("idle", 0, { title: "Never" }),
+  },
+};
+const recentWorkspaces = { phase: "ready", archivedSessionIds: ["archived"], items: [] };
+const recent = t.recentSessions(recentFixture, recentWorkspaces, 2);
+assert.equal(recent.length, 2, "the limit is applied");
+assert.deepEqual([...recent].map(function (item) { return item.id; }), ["c", "b"], "newest first, archived/blank/subagent/idle excluded");
+assert.equal(recent[0].title, "Gamma", "the title is trimmed");
+assert.equal(recent[1].title, "b", "a session without a title falls back to its id");
+
+const withoutLimit = t.recentSessions(recentFixture, recentWorkspaces, 0);
+assert.equal(withoutLimit.length, 3, "an empty limit falls back to the default");
+assert.equal(withoutLimit[0].id, "c");
+
+/* Recent is a pure view: it never consumes or mutates the session list. */
+assert.equal(recentFixture.byId.c.title, "  Gamma  ", "selection does not rewrite the snapshot");
+
+/* Ages are localized like the host's own timestamps. */
+assert.equal(t.timeText(Date.now(), Date.now()), "сейчас");
+assert.equal(t.timeText(Date.now() - 5 * 60000, Date.now()), "5м");
+assert.equal(t.timeText(Date.now() - 3 * 3600000, Date.now()), "3ч");
+assert.equal(t.timeText(Date.now() - 2 * 86400000, Date.now()), "2д");
+assert.equal(t.timeText(0, Date.now()), "");
+
+/* --------------------------- order setting ---------------------------- */
+
+/* Recency ordering is allowed only for the view's "updated" order. */
+assert.equal(t.viewOrderIsManual(), false, "missing view state means DSH's default (updated)");
+fakeWindow.localStorage.setItem("dsh.workspace.view.v5", JSON.stringify({ groupBy: "workspace-tree", orderBy: "manual" }));
+assert.equal(t.viewOrderIsManual(), true, "manual view order is detected");
+fakeWindow.localStorage.setItem("dsh.workspace.view.v5", JSON.stringify({ groupBy: "workspace-tree", orderBy: "updated" }));
+assert.equal(t.viewOrderIsManual(), false);
+fakeWindow.localStorage.setItem("dsh.workspace.view.v5", "{not json");
+assert.equal(t.viewOrderIsManual(), false, "unreadable view state falls back to the default");
+fakeWindow.localStorage.setItem("dsh.workspace.view.v5", JSON.stringify({ orderBy: "manual" }));
+
+/* Switching to manual removes every trace of this plugin's ordering. */
+const manualParent = el({ "data-rs-root": "true" });
+const manualSection = el({ "data-rs-rank": "0" });
+manualSection.parentElement = manualParent;
+manualSection.style.order = "0";
+const manualEntries = [{ id: "w1", section: manualSection }];
+assert.ok(t.clearOrder(manualEntries) > 0, "the manual switch writes removals");
+assert.equal(manualSection.style.order, "", "the flex order is removed");
+assert.equal(manualSection.getAttribute("data-rs-rank"), null, "the rank marker is removed");
+assert.equal(manualParent.getAttribute("data-rs-root"), null, "the forced flex container is released");
+assert.equal(t.clearOrder(manualEntries), 0, "a repeated clear writes nothing");
+
+/* --------------------------- flicker contract ------------------------- */
+
+assert.equal(/setTimeout|setInterval|requestAnimationFrame/.test(code), false, "no timers: the pass is synchronous");
+const statusHookUses = (code.match(/useSessionStatus/g) || []).length;
+assert.equal(statusHookUses, 1, "the status feed is subscribed in exactly one place");
+const sortEffect = code.slice(code.indexOf("layout(function () {"), code.indexOf("}, [sessions, workspaces]);"));
+assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sortNow");
+assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
+assert.equal(/sortNow|orderGroups/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
+const displayNone = code.match(/display:none/g) || [];
+assert.equal(displayNone.length, 2, "display:none only in the plugin's own recent rules");
+assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
+assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
+assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
+
+/* The virtual group lives above the host groups and only where groups exist. */
+assert.ok(code.indexOf('"data-rs-recent"') !== -1, "the recent section marks its own DOM");
+assert.ok(code.indexOf("order:-1") !== -1, "the recent group is ordered above every host group");
+assert.ok(code.indexOf("RECENT_LIMIT = 5") !== -1, "the recent group shows five sessions");
+assert.ok(code.indexOf("recentCollapsed") !== -1, "the collapsed state exists");
+assert.ok(code.indexOf("aria-expanded") !== -1, "the header exposes its expanded state");
+assert.ok(code.indexOf("if (entries.length === 0) { removeRecent(); return 0; }") !== -1, "no group sections, no recent group");
+assert.ok(code.indexOf("data-rs-recent-owner") !== -1, "the section carries an owner token");
+assert.ok(code.indexOf("existingRecentNodes") !== -1, "duplicate sections are deduplicated on every pass");
+assert.equal(code.indexOf("rs-recent-dot") === -1, true, "recent rows have no status circle");
+assert.ok(code.indexOf("rs-recent-row::before") !== -1, "recent rows keep the host's 16px leading cell as a spacer");
+assert.ok(code.indexOf('data-current="true"') !== -1, "the open session row is marked like the main list");
+assert.ok(code.indexOf("data-conversation-session") !== -1, "the current session is read from the conversation hook");
+assert.ok(code.indexOf("height:32px") !== -1, "recent rows use the host row height");
+assert.ok(code.indexOf("font-size:14px") !== -1, "recent titles use the host title size");
+assert.ok(code.indexOf("dsh.workspace.view.") !== -1, "the view store key is known");
+assert.ok(code.indexOf("viewOrderIsManual()") !== -1, "the sort pass consults the view order setting");
+assert.ok(code.indexOf("clearOrder(entries)") !== -1, "manual order releases the plugin's ordering");
+
+/* The section title is localized through the host locale namespace. */
+assert.ok(code.indexOf('var NS = "recent-sessions"') !== -1, "the locale namespace is declared");
+assert.ok(code.indexOf("ctx.locale.register(NS") !== -1, "dictionaries register with the host locale service");
+assert.ok(code.indexOf("ctx.locale.subscribe") !== -1, "a language switch relabels the section");
+assert.ok(code.indexOf('translate("recent.title")') !== -1, "the header label goes through translate()");
+assert.ok(code.indexOf("locale: NS") === -1, "the renderless overlay needs no locale registration option");
+
+/* The running colour is the chat's own "deep diving" status colour. */
+assert.ok(code.indexOf("--dsw-alias-label-deep-diving") !== -1, "running uses the deep-diving status token");
+assert.equal(code.indexOf("--dsw-alias-state-business-primary") === -1, true, "running no longer uses the plain business blue");
+
+/* ... and it shimmers with the chat's own sweep parameters. */
+assert.ok(code.indexOf("--dsw-alias-label-deep-diving-shimmer") !== -1, "shimmer uses the deep-diving shimmer token");
+assert.ok(code.indexOf("@keyframes rs-running-shimmer") !== -1, "the sweep keyframes are present");
+assert.ok(code.indexOf("animation:rs-running-shimmer 1.5s steps(48,end) .3s infinite") !== -1, "the sweep copies the host timing");
+assert.ok(code.indexOf("prefers-reduced-motion") !== -1, "reduced motion disables the sweep");
+assert.ok(code.indexOf("background-clip:text") !== -1, "the sweep is clipped to the title text");
+
+/* ----------------------------- manifest ------------------------------- */
+
+const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+assert.equal(manifest.name, "dsh-recent-sessions");
+assert.equal(manifest.dsh.bundle.patch, "./cordis.patch.yml");
+assert.equal(manifest.dsh.client.platform, "web");
+assert.ok(manifest.files.indexOf("client.js") !== -1);
+assert.ok(manifest.exports["./locale/*.json"] !== undefined);
+assert.ok(manifest.exports["./icon"] !== undefined);
+
+const patch = fs.readFileSync(path.join(root, "cordis.patch.yml"), "utf8");
+assert.ok(patch.indexOf("id: recent-sessions") !== -1);
+assert.ok(patch.indexOf("name: dsh-recent-sessions") !== -1);
+
+for (const locale of ["en", "ru"]) {
+  const doc = JSON.parse(fs.readFileSync(path.join(root, "locale", locale + ".json"), "utf8"));
+  assert.equal(typeof doc.meta.title, "string");
+  assert.ok(doc.meta.title.length > 3);
+  assert.ok(doc.meta.description.length > 20);
+}
+
+const icon = fs.readFileSync(path.join(root, "icon.svg"), "utf8");
+assert.ok(icon.indexOf("<svg") === 0);
+assert.ok(icon.indexOf('viewBox="0 0 36 36"') !== -1);
+assert.ok(icon.indexOf("<script") === -1);
+
+const host = fs.readFileSync(path.join(root, "index.js"), "utf8");
+assert.ok(/export function apply\(\)/.test(host));
+
+console.log("dsh-recent-sessions self-check: OK");

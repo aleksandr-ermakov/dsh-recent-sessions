@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Recent sessions",
+    "description": "A collapsible Recent group above the sidebar workspace groups lists the five freshest sessions from every workspace. Workspace groups are ordered by their newest session only while the view is sorted by last update (manual order is left to DSH), and session titles are coloured by state: running (with the chat's deep-diving shimmer), finished-unopened and waiting for you."
+  }
+}

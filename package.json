@@ -1,0 +1,55 @@
+{
+  "name": "dsh-recent-sessions",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Sidebar recent sessions and workspace ordering: a collapsible Recent group above the workspace groups, groups ordered by their newest session, and session title colours for running (with the chat's deep-diving shimmer), finished-unopened and waiting sessions. Sorting is applied synchronously after the host renders, so status updates never reorder or flash the session tree.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "sidebar",
+    "session",
+    "workspace",
+    "sort"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aleksandr-ermakov/dsh-recent-sessions.git"
+  },
+  "homepage": "https://github.com/aleksandr-ermakov/dsh-recent-sessions#readme",
+  "bugs": {
+    "url": "https://github.com/aleksandr-ermakov/dsh-recent-sessions/issues"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./client.js": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "engines": {
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}
