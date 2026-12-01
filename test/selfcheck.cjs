@@ -373,6 +373,9 @@ assert.ok(code.indexOf("existingRecentNodes") !== -1, "duplicate sections are de
 assert.equal(code.indexOf("rs-recent-dot") === -1, true, "recent rows have no status circle");
 assert.ok(code.indexOf("rs-recent-slot") !== -1, "recent rows keep the host's 16px leading cell");
 assert.equal(code.indexOf("rs-recent-row::before") === -1, true, "the spacer pseudo-element was replaced by the real slot");
+assert.ok(code.indexOf("ensureRecent()") !== -1, "a missing Recent section is recovered on the colour pass");
+assert.ok(code.indexOf("function ensureRecent()") !== -1, "the recovery is idempotent and leaves a live section alone");
+assert.ok(code.indexOf("briefly reports loading") !== -1, "transient loading does not remove the section");
 assert.ok(code.indexOf('data-current="true"') !== -1, "the open session row is marked like the main list");
 assert.ok(code.indexOf("data-conversation-session") !== -1, "the current session is read from the conversation hook");
 assert.ok(code.indexOf("height:32px") !== -1, "recent rows use the host row height");

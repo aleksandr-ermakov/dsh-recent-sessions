@@ -531,6 +531,10 @@
             writes += writeRowState(row, wanted);
           }
           paintRecentRows();
+          /* A fork/reveal can drop the injected section while the chat keeps
+             changing; recover it on the colour pass instead of waiting for a
+             sidebar mutation that may never come. */
+          ensureRecent();
           return writes;
         }
 
@@ -827,6 +831,13 @@
           return writes;
         }
 
+        /** Recreate the section when a host re-render dropped it; leave a live one alone. */
+        function ensureRecent() {
+          if (disposed) return 0;
+          if (runtime.recentNode !== null && runtime.recentNode.isConnected === true) return 0;
+          return recentNow();
+        }
+
         /**
          * Keep the virtual "Recent" group above the top-level workspace groups.
          *
@@ -842,7 +853,11 @@
           if (entries.length === 0) { removeRecent(); return 0; }
           var container = topLevelContainer(entries);
           if (container === null) { removeRecent(); return 0; }
-          if (!ready(runtime.sessions) || !ready(runtime.workspaces)) { removeRecent(); return 0; }
+          if (!ready(runtime.sessions) || !ready(runtime.workspaces)) {
+            /* Opening a fork briefly reports loading; keep the section and let a
+               later pass repaint it rather than dropping it for that moment. */
+            return 0;
+          }
 
           var items = recentSessions(runtime.sessions, runtime.workspaces, RECENT_LIMIT);
           var signature = items.map(function (item) {
