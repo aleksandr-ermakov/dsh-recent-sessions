@@ -81,6 +81,7 @@
           "recent.minute": "m",
           "recent.hour": "h",
           "recent.day": "d",
+          "recent.reveal": "Show in tree",
         };
         var RU = {
           "recent.title": "Недавние",
@@ -89,6 +90,7 @@
           "recent.minute": "м",
           "recent.hour": "ч",
           "recent.day": "д",
+          "recent.reveal": "Показать в дереве",
         };
 
         var CSS = [
@@ -140,6 +142,16 @@
           ".rs-recent-row:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
           ".rs-recent-title{flex:1;min-width:0;margin:0 6px 0 var(--dsh-sidebar-label-gap,6px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:20px;color:inherit}",
           ".rs-recent-time{flex:none;font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8a8f98);margin-inline-end:-1px;font-variant-numeric:tabular-nums}",
+          /* Hover action of a Recent row: reveal the same Session in the tree. */
+          ".rs-recent-show{flex:none;display:none;align-items:center;justify-content:center;width:20px;height:20px;margin:0;padding:0;border:none;border-radius:4px;background:transparent;color:var(--dsw-alias-label-tertiary,#8a8f98);cursor:pointer}",
+          ".rs-recent-show:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8e8e8)}",
+          ".rs-recent-show:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
+          "@media (hover:hover){.rs-recent-row:hover .rs-recent-show,.rs-recent-row:focus-within .rs-recent-show{display:inline-flex}}",
+          "@media (hover:none){.rs-recent-show{display:inline-flex}.rs-recent-row .rs-recent-time{display:none}}",
+          /* A short, self-clearing highlight on the host row after a reveal. */
+          ".rs-reveal-flash{animation:rs-reveal-flash 1.4s ease-out 1}",
+          "@keyframes rs-reveal-flash{0%{box-shadow:inset 0 0 0 2px var(--dsw-alias-brand-primary,#4f9df7)}70%{box-shadow:inset 0 0 0 2px var(--dsw-alias-brand-primary,#4f9df7)}100%{box-shadow:inset 0 0 0 2px transparent}}",
+          "@media (prefers-reduced-motion:reduce){.rs-reveal-flash{animation-duration:.01s}}",
         ].join("");
 
         var disposed = false;
@@ -651,6 +663,106 @@
           }
         }
 
+        /** Workspace ids nested inside `workspaceId`, nearest first (path based). */
+        function workspaceAncestors(items, workspaceId) {
+          var target = null;
+          for (var i = 0; i < items.length; i += 1) {
+            if (items[i].workspaceId === workspaceId) { target = items[i]; break; }
+          }
+          if (target === null || target === undefined || typeof target.path !== "string" || target.path === "") return [];
+          var targetPath = target.path.replace(/[\\/]+$/, "").toLowerCase();
+          var ancestors = [];
+          for (var j = 0; j < items.length; j += 1) {
+            if (items[j].workspaceId === workspaceId) continue;
+            if (typeof items[j].path !== "string" || items[j].path === "") continue;
+            var candidate = items[j].path.replace(/[\\/]+$/, "").toLowerCase();
+            if (!pathIsInside(candidate, targetPath)) continue;
+            ancestors.push({ id: items[j].workspaceId, depth: candidate.split(/[\\/]+/).length });
+          }
+          ancestors.sort(function (left, right) { return right.depth - left.depth; });
+          return ancestors.map(function (item) { return item.id; });
+        }
+
+        /** Workspace that carries `sessionId` in the current snapshot, or null. */
+        function owningWorkspaceId(sessionId) {
+          var items = (runtime.workspaces !== null && runtime.workspaces !== undefined && runtime.workspaces.items) || [];
+          for (var i = 0; i < items.length; i += 1) {
+            if ((items[i].sessionIds || []).indexOf(sessionId) !== -1) return items[i].workspaceId;
+          }
+          return null;
+        }
+
+        function headerForWorkspace(workspaceId) {
+          if (typeof document === "undefined" || typeof workspaceId !== "string") return null;
+          try {
+            return document.querySelector('[data-row-key="workspace:' + workspaceId + '"]');
+          } catch (error) {
+            return null;
+          }
+        }
+
+        function sessionRowById(sessionId) {
+          if (typeof document === "undefined") return null;
+          try {
+            return document.querySelector('[data-row-key="session:' + sessionId + '"]');
+          } catch (error) {
+            return null;
+          }
+        }
+
+        /** Expand the owning (and rendered ancestor) groups, scroll to the row, flash it. */
+        function revealSessionInTree(sessionId, depth) {
+          if (typeof document === "undefined" || typeof sessionId !== "string") return false;
+          var level = typeof depth === "number" ? depth : 0;
+          var row = sessionRowById(sessionId);
+          var workspaceId = owningWorkspaceId(sessionId);
+          var expanded = new Set();
+          var toggled = false;
+          for (var attempt = 0; row === null && workspaceId !== null && attempt < 12; attempt += 1) {
+            var header = headerForWorkspace(workspaceId);
+            if (header === null) {
+              var items = (runtime.workspaces !== null && runtime.workspaces !== undefined && runtime.workspaces.items) || [];
+              var ancestors = workspaceAncestors(items, workspaceId);
+              for (var a = 0; a < ancestors.length; a += 1) {
+                var ancestorHeader = headerForWorkspace(ancestors[a]);
+                if (ancestorHeader !== null) { header = ancestorHeader; break; }
+              }
+            }
+            if (header === null || expanded.has(header)) break;
+            if (header.getAttribute("aria-expanded") !== "false") break;
+            expanded.add(header);
+            header.click();
+            toggled = true;
+            row = sessionRowById(sessionId);
+          }
+          if (row === null) {
+            /* React may commit the expansion one microtask later; retry a few times. */
+            if (toggled && level < 4 && typeof queueMicrotask === "function") {
+              queueMicrotask(function () { revealSessionInTree(sessionId, level + 1); });
+            }
+            return false;
+          }
+          try { row.scrollIntoView({ block: "nearest" }); } catch (error) { /* older engines */ }
+          flashSessionRow(row);
+          return true;
+        }
+
+        /** Self-clearing outline so the eye lands on the revealed row. */
+        function flashSessionRow(row) {
+          if (row === null || row === undefined || typeof row.classList !== "function") return;
+          if (typeof row.__rsFlashClear === "function") row.removeEventListener("animationend", row.__rsFlashClear);
+          row.classList.remove("rs-reveal-flash");
+          void row.offsetWidth;
+          row.classList.add("rs-reveal-flash");
+          var clear = function () {
+            row.classList.remove("rs-reveal-flash");
+            row.removeEventListener("animationend", clear);
+            row.__rsFlashClear = null;
+          };
+          row.__rsFlashClear = clear;
+          row.addEventListener("animationend", clear);
+        }
+
         /** The container every top-level workspace group lives in, or null. */
         function topLevelContainer(entries) {
           for (var i = 0; i < entries.length; i += 1) {
@@ -667,9 +779,10 @@
         }
 
         function recentRow(item, now) {
-          var row = document.createElement("button");
-          row.type = "button";
+          var row = document.createElement("div");
           row.className = "rs-recent-row";
+          row.setAttribute("role", "button");
+          row.setAttribute("tabindex", "0");
           row.setAttribute("data-rs-recent-row", item.id);
           row.setAttribute("title", item.title);
           var slot = document.createElement("span");
@@ -682,10 +795,29 @@
           var time = document.createElement("span");
           time.className = "rs-recent-time";
           time.textContent = timeText(item.updatedAt, now);
+          var revealLabel = translate("recent.reveal");
+          var show = document.createElement("button");
+          show.type = "button";
+          show.className = "rs-recent-show";
+          show.setAttribute("aria-label", revealLabel);
+          show.setAttribute("title", revealLabel);
+          show.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10M3 6.5h4M3 11h4M9 4.5h4M9 11h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+          show.addEventListener("click", function (event) {
+            if (event !== undefined && typeof event.preventDefault === "function") event.preventDefault();
+            if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
+            revealSessionInTree(item.id);
+          });
           row.appendChild(slot);
           row.appendChild(title);
           row.appendChild(time);
+          row.appendChild(show);
           row.addEventListener("click", function () { openSession(item.id); });
+          row.addEventListener("keydown", function (event) {
+            if (event === undefined || (event.key !== "Enter" && event.key !== " ")) return;
+            if (event.target !== row) return;
+            if (typeof event.preventDefault === "function") event.preventDefault();
+            openSession(item.id);
+          });
           return row;
         }
 
@@ -1137,6 +1269,7 @@
           timeText: timeText,
           owningSection: owningSection,
           rowSessionId: rowSessionId,
+          workspaceAncestors: workspaceAncestors,
           ready: ready,
         };
 

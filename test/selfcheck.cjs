@@ -322,6 +322,17 @@ assert.equal(t.recentRowStatusKind("unread"), "done");
 assert.equal(t.recentRowStatusKind(null), "", "idle sessions leave the leading cell empty");
 assert.equal(t.recentRowStatusKind(undefined), "");
 
+/* Reveal walks the path-nested Workspace chain, nearest ancestor first. */
+const ancestorsFixture = [
+  { workspaceId: "top", path: "C:\\a" },
+  { workspaceId: "mid", path: "C:\\a\\b" },
+  { workspaceId: "deep", path: "C:\\a\\b\\c" },
+  { workspaceId: "sibling", path: "C:\\a\\b10" },
+];
+assert.deepEqual([...t.workspaceAncestors(ancestorsFixture, "deep")], ["mid", "top"]);
+assert.deepEqual([...t.workspaceAncestors(ancestorsFixture, "top")], []);
+assert.deepEqual([...t.workspaceAncestors(ancestorsFixture, "sibling")], ["top"], "the path boundary is separator-aware");
+
 /* --------------------------- order setting ---------------------------- */
 
 /* Recency ordering is allowed only for the view's "updated" order. */
@@ -356,10 +367,18 @@ assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sor
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
 assert.equal(/sortNow|applyGroupOrder/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
-assert.equal(displayNone.length, 2, "display:none only in the plugin's own recent rules");
+assert.equal(displayNone.length, 4, "display:none only in the plugin's own recent rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
 assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
+assert.ok(code.indexOf(".rs-recent-show{flex:none;display:none") !== -1, "the reveal action is hidden until hover");
+assert.ok(code.indexOf("@media (hover:none){.rs-recent-show{display:inline-flex}.rs-recent-row .rs-recent-time{display:none}}") !== -1, "touch devices keep the reveal action visible");
 assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
+assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
+assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands the owning group before scrolling");
+assert.ok(code.indexOf("workspaceAncestors") !== -1, "nested groups are expanded through the path chain");
+assert.ok(code.indexOf("rs-reveal-flash") !== -1, "the revealed host row is flashed");
+assert.ok(code.indexOf('"recent.reveal"') !== -1, "the reveal label is localized");
+assert.ok(code.indexOf('setAttribute("role", "button")') !== -1, "recent rows are containers so they can hold the reveal button");
 
 /* The virtual group lives above the host groups and only where groups exist. */
 assert.ok(code.indexOf('"data-rs-recent"') !== -1, "the recent section marks its own DOM");
