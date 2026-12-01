@@ -81,9 +81,6 @@
           "recent.minute": "m",
           "recent.hour": "h",
           "recent.day": "d",
-          "recent.status.running": "Running",
-          "recent.status.waiting": "Waiting for you",
-          "recent.status.unread": "Unread",
         };
         var RU = {
           "recent.title": "Недавние",
@@ -92,9 +89,6 @@
           "recent.minute": "м",
           "recent.hour": "ч",
           "recent.day": "д",
-          "recent.status.running": "Выполняется",
-          "recent.status.waiting": "Ждёт вашего ответа",
-          "recent.status.unread": "Есть непрочитанные",
         };
 
         var CSS = [
@@ -118,11 +112,9 @@
           ".rs-recent-head:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
           ".rs-recent-chevron{flex:none;width:12px;height:12px;color:var(--dsw-alias-label-tertiary,#8a8f98);transform:rotate(90deg);transition:transform .12s}",
           '.rs-recent[data-collapsed="true"] .rs-recent-chevron{transform:rotate(0)}',
-          ".rs-recent-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}",
-          /* Aggregate status of the listed sessions, using the host's own dot and
-             spinner visuals: spinner while any is running, a dot for attention. */
-          ".rs-recent-status{flex:none;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;color:var(--dsw-alias-label-tertiary,#8a8f98)}",
-          '.rs-recent-status[data-kind=""]{display:none}',
+          ".rs-recent-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}",
+          /* Per-session status marker in the leading cell, using the host's own
+             StateDot visuals: spinner while running, a dot for attention. */
           ".rs-dot{position:relative;display:inline-block;flex:none;width:10px;height:10px}",
           '.rs-dot::after{content:"";position:absolute;inset:20%;border-radius:50%;background:currentColor}',
           '.rs-dot[data-state="done"]{color:var(--dsw-alias-state-success-primary)}',
@@ -139,9 +131,10 @@
           '.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}',
           /* Recent rows copy the host session row: same 32px height, padding,
              title/age type, hover fill and current-session fill. The 16px leading
-             cell is kept as an empty spacer so titles align with the main list. */
+             cell carries the same status marker and keeps titles aligned with the
+             main list; idle sessions leave it empty, exactly like the tree. */
           ".rs-recent-row{display:flex;align-items:center;gap:0;width:100%;box-sizing:border-box;height:32px;margin:0;padding:0 8px;padding-inline-start:calc(var(--dsh-sidebar-row-padding,12px) - var(--dsh-sidebar-paint-inset,0px));border:none;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-primary,#e8e8e8);font:inherit;text-align:left;cursor:pointer}",
-          '.rs-recent-row::before{content:"";flex:none;width:16px;height:20px}',
+          ".rs-recent-slot{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8a8f98)}",
           "@media (hover:hover){.rs-recent-row:hover{background-color:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06))}.rs-recent-row:hover .rs-recent-time{display:none}}",
           '.rs-recent-row[data-current="true"]{background-color:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06))}',
           ".rs-recent-row:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
@@ -677,12 +670,17 @@
           row.className = "rs-recent-row";
           row.setAttribute("data-rs-recent-row", item.id);
           row.setAttribute("title", item.title);
+          var slot = document.createElement("span");
+          slot.className = "rs-recent-slot";
+          slot.setAttribute("aria-hidden", "true");
+          slot.setAttribute("data-kind", "");
           var title = document.createElement("span");
           title.className = "rs-recent-title";
           title.textContent = item.title;
           var time = document.createElement("span");
           time.className = "rs-recent-time";
           time.textContent = timeText(item.updatedAt, now);
+          row.appendChild(slot);
           row.appendChild(title);
           row.appendChild(time);
           row.addEventListener("click", function () { openSession(item.id); });
@@ -724,12 +722,6 @@
           label.className = "rs-recent-label";
           label.textContent = translate("recent.title");
           head.appendChild(label);
-          var status = document.createElement("span");
-          status.className = "rs-recent-status";
-          status.setAttribute("data-rs-recent-status", "true");
-          status.setAttribute("data-kind", "");
-          status.setAttribute("aria-hidden", "true");
-          head.appendChild(status);
           head.addEventListener("click", function (event) {
             if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
             runtime.recentCollapsed = !runtime.recentCollapsed;
@@ -769,73 +761,31 @@
         }
 
         /**
-         * The aggregate status shown beside the "Recent" title.
-         *
-         * Same priority as a host session row: waiting for the user first, then a
-         * running session, then finished-unread; null instead of the neutral idle
-         * dot, which says nothing about a group.
+         * The leading marker state of one Recent row, matching the host row:
+         * spinner while running, amber dot while waiting, green dot when finished
+         * unread, and nothing at all for an idle session.
          */
-        function recentStatusKind(states, ids) {
-          var waiting = false;
-          var running = false;
-          var unread = false;
-          for (var i = 0; i < ids.length; i += 1) {
-            var state = states !== null && states !== undefined ? states[ids[i]] : null;
-            if (state === "waiting") waiting = true;
-            else if (state === "running") running = true;
-            else if (state === "unread") unread = true;
-          }
-          if (waiting) return "warning";
-          if (running) return "ongoing";
-          if (unread) return "done";
-          return null;
+        function recentRowStatusKind(state) {
+          if (state === "running") return "ongoing";
+          if (state === "waiting") return "warning";
+          if (state === "unread") return "done";
+          return "";
         }
 
-        /** Repaint the group's aggregate status in the header slot. */
-        function paintRecentStatus(states) {
-          var node = runtime.recentNode;
-          if (node === null || node === undefined || typeof node.querySelector !== "function") return 0;
-          var slot = node.querySelector("[data-rs-recent-status]");
+        /** Repaint one row's leading status marker (idempotent). */
+        function paintRecentRowStatus(row, kind) {
+          if (row === null || row === undefined || typeof row.querySelector !== "function") return 0;
+          var slot = row.querySelector(".rs-recent-slot");
           if (slot === null || slot === undefined) return 0;
-          var rows = node.querySelectorAll("[data-rs-recent-row]");
-          var ids = [];
-          for (var i = 0; i < rows.length; i += 1) {
-            var id = rows[i].getAttribute("data-rs-recent-row");
-            if (id !== null) ids.push(id);
-          }
-          var kind = recentStatusKind(states, ids);
-          var wanted = kind === null ? "" : kind;
-          var label = kind === null ? ""
-            : kind === "warning" ? translate("recent.status.waiting")
-              : kind === "ongoing" ? translate("recent.status.running")
-                : translate("recent.status.unread");
-          var current = slot.getAttribute("data-kind") || "";
-          if (current === wanted) {
-            if (wanted !== "" && slot.getAttribute("aria-label") !== label) {
-              slot.setAttribute("aria-label", label);
-              slot.setAttribute("title", label);
-              return 1;
-            }
-            return 0;
-          }
-          slot.setAttribute("data-kind", wanted);
+          if (slot.getAttribute("data-kind") === kind) return 0;
+          slot.setAttribute("data-kind", kind);
           while (slot.firstChild !== null && slot.firstChild !== undefined) slot.removeChild(slot.firstChild);
-          if (wanted === "") {
-            slot.setAttribute("aria-hidden", "true");
-            slot.removeAttribute("role");
-            slot.removeAttribute("aria-label");
-            slot.removeAttribute("title");
-            return 1;
-          }
-          slot.removeAttribute("aria-hidden");
-          slot.setAttribute("role", "img");
-          slot.setAttribute("aria-label", label);
-          slot.setAttribute("title", label);
-          if (wanted === "ongoing") {
+          if (kind === "") return 1;
+          if (kind === "ongoing") {
             /* Same geometry and motion as the host's StateDot spinner. */
             slot.innerHTML = '<svg class="rs-dot-spinner" data-state="ongoing" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><g class="rs-dot-spinner-motion"><circle class="rs-dot-spinner-track" cx="12" cy="12" r="9.5"/><circle class="rs-dot-spinner-arc" cx="12" cy="12" r="9.5"/></g></svg>';
           } else {
-            slot.innerHTML = '<span class="rs-dot" data-state="' + wanted + '"></span>';
+            slot.innerHTML = '<span class="rs-dot" data-state="' + kind + '"></span>';
           }
           return 1;
         }
@@ -877,8 +827,8 @@
               var text = timeText(session.updatedAt, now);
               if (time.textContent !== text) time.textContent = text;
             }
+            writes += paintRecentRowStatus(row, recentRowStatusKind(wanted));
           }
-          writes += paintRecentStatus(states);
           return writes;
         }
 
@@ -1172,7 +1122,7 @@
           clearOrder: clearOrder,
           viewOrderIsManual: viewOrderIsManual,
           statesOf: statesOf,
-          recentStatusKind: recentStatusKind,
+          recentRowStatusKind: recentRowStatusKind,
           recentSessions: recentSessions,
           timeText: timeText,
           sectionOf: sectionOf,
