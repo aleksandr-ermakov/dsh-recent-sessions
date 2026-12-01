@@ -59,7 +59,8 @@
 - Отбор: `recentSessions(sessions, workspaces, 5)` — 5 самых свежих обычных сессий всех рабочих областей; архивные/черновик/сабагенты исключены; заголовок — `title` или короткий id.
 - Показывается только там, где есть группы (workspace/tree); в flat/search секций нет → `removeRecent()`.
 - DOM: `div.rs-recent[data-rs-recent][data-rs-recent-owner]` → кнопка-заголовок с шевроном и подписью → `div.rs-recent-list` → строки `button.rs-recent-row[data-rs-recent-row]`.
-- Строка копирует размеры хостовой `.sessionRow`: 32 px, padding хоста (`--dsh-sidebar-row-padding`/`--dsh-sidebar-paint-inset`), title 14/20 px, age 10/16 px, hover-фон и скрытие возраста, фон у открытой сессии (`data-current`, `aria-current` читается из `[data-conversation-session]`). Пустая 16-px ячейка (`::before`) сохраняет выравнивание названий с основным списком; кружка статуса нет.
+- Строка копирует размеры хостовой `.sessionRow`: 32 px, padding хоста (`--dsh-sidebar-row-padding`/`--dsh-sidebar-paint-inset`), title 14/20 px, age 10/16 px, hover-фон и скрытие возраста, фон у открытой сессии (`data-current`, `aria-current` читается из `[data-conversation-session]`). Пустая 16-px ячейка (`::before`) сохраняет выравнивание названий с основным списком; кружка статуса в строке нет.
+- В заголовке рядом с названием — сводный статус группы (слот `[data-rs-recent-status]`). Визуалы скопированы у хостового `StateDot`: спиннер 14 px (трек + дуга, `stroke-width 2`, вращение 1.5 с + «дыхание» дуги 1.5 с, при `prefers-reduced-motion` анимации выключаются и дуга статична) и точка 10 px с ядром 6 px (`::after`, `inset:20%`), цвета — `success-primary` (done) и `warn-primary` (warning). Приоритет как у строки дерева: waiting → running → unread; нейтральный idle-статус не показывается, пустой слот скрыт (`[data-kind=""]`).
 - Заголовок сворачивается; состояние — `localStorage["dsh.recent-sessions.recentCollapsed.v1"]`.
 - Вставляется первым ребёнком контейнера групп (`order:-1` в CSS — на случай flex), клик открывает через `ctx.get("uiWorkspace").openSession()` с fallback на клик по хостовой строке.
 
@@ -75,7 +76,7 @@
 
 ## Локализация
 
-- Namespace `recent-sessions`, ключи: `recent.title`, `recent.aria`, `recent.now`, `recent.minute`, `recent.hour`, `recent.day`.
+- Namespace `recent-sessions`, ключи: `recent.title`, `recent.aria`, `recent.now`, `recent.minute`, `recent.hour`, `recent.day`, `recent.status.running`, `recent.status.waiting`, `recent.status.unread` (подписи/aria сводного значка).
 - Регистрация: `ctx.locale.register(NS, "en"|"ru", dict)` (одиночная форма; typed-форма требует обе базовые локали). В `apply` сохраняется `ctx.locale.bind(NS)` в `runtime.translate`; `translate()` сначала спрашивает хост, затем словарь по `document.documentElement.lang` как fallback.
 - `ctx.locale.subscribe` сбрасывает сигнатуру и перестраивает заголовок при смене языка; подпись/aria входят в сигнатуру, чтобы смена языка пересобрала секцию.
 - Метаданные карточки — `locale/en.json`/`locale/ru.json` (title/description).
@@ -93,9 +94,10 @@
 - ранжирование, `createdAt`-фолбэк, поддерево только в дереве, цепочки, границы путей, архив/сабагент/черновик;
 - идемпотентность `orderGroups`, `clearOrder`, чтение режима вида;
 - состояния и приоритет, параметры перелива, отбор/лимит/возраст «Недавних»;
+- сводный статус заголовка «Недавних» (`recentStatusKind`): приоритет waiting → running → unread, отсутствие значка при idle;
 - отсутствие «нужно вернуться» (хранилище, точка, меню, цвет `followup`);
 - локализация (namespace, регистрация, подписка, `translate`);
-- оформление «Недавних» (нет кружка, 32 px/14 px, спейсер, `data-current`);
+- оформление «Недавних» (нет кружка в строке, 32 px/14 px, спейсер, `data-current`) и наличие значка в заголовке;
 - отсутствие таймеров и единственная подписка на статусы.
 
 ## История решений
@@ -105,6 +107,7 @@
 - Переименование `dsh-ws-sort-highlight` → `dsh-recent-sessions` (внутренние префиксы `wsh-` → `rs-`).
 - Сортировка ограничена режимом «По последнему обновлению».
 - Убраны кружки статуса в «Недавних»; строки приведены к виду основного списка.
+- Добавлен сводный значок статуса у названия «Недавних» (спиннер/кружки хостового `StateDot`), затем подтверждён приоритет как у строк дерева.
 - README разделён: это файл — детали, README — пользовательская документация.
 
 ## Риски и идеи

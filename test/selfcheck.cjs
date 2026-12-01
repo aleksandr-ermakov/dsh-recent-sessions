@@ -269,7 +269,11 @@ assert.equal(fallbackStates.y, "unread");
 assert.equal(code.indexOf("followUp") === -1, true, "no follow-up store remains");
 assert.equal(code.indexOf("follow-up") === -1, true, "no follow-up copy remains");
 assert.equal(code.indexOf("data-rs-state=\"followup\"") === -1, true, "no follow-up colour rule remains");
-assert.equal(code.indexOf("rs-dot") === -1, true, "the follow-up dot is gone");
+assert.equal(code.indexOf("rs-recent-dot") === -1, true, "the old per-row status circle is gone");
+assert.ok(code.indexOf("data-rs-recent-status") !== -1, "the Recent header carries an aggregate status slot");
+assert.ok(code.indexOf("rs-dot-spinner") !== -1, "the header has the host's running spinner");
+assert.ok(code.indexOf("rs-state-dot-spin") !== -1, "the spinner rotates like the host one");
+assert.ok(code.indexOf("rs-state-dot-dash") !== -1, "the spinner arc breathes like the host one");
 assert.equal(code.indexOf("session.row.leading") === -1, true, "the leading-slot dot registration is gone");
 assert.equal(code.indexOf("session.menu.item") === -1, true, "the menu item registration is gone");
 
@@ -308,6 +312,13 @@ assert.equal(t.timeText(Date.now() - 3 * 3600000, Date.now()), "3ч");
 assert.equal(t.timeText(Date.now() - 2 * 86400000, Date.now()), "2д");
 assert.equal(t.timeText(0, Date.now()), "");
 
+/* The header aggregate follows the host row priority. */
+assert.equal(t.recentStatusKind({ a: "waiting", b: "running" }, ["a", "b"]), "warning", "waiting outranks running");
+assert.equal(t.recentStatusKind({ a: "running", b: "unread" }, ["a", "b"]), "ongoing", "running outranks unread");
+assert.equal(t.recentStatusKind({ a: "unread", b: null }, ["a", "b"]), "done");
+assert.equal(t.recentStatusKind({ a: null, b: "idle" }, ["a", "b"]), null, "idle sessions show no group status");
+assert.equal(t.recentStatusKind({}, []), null);
+
 /* --------------------------- order setting ---------------------------- */
 
 /* Recency ordering is allowed only for the view's "updated" order. */
@@ -342,9 +353,10 @@ assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sor
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
 assert.equal(/sortNow|orderGroups/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
-assert.equal(displayNone.length, 2, "display:none only in the plugin's own recent rules");
+assert.equal(displayNone.length, 3, "display:none only in the plugin's own recent rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
 assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
+assert.ok(code.indexOf('.rs-recent-status[data-kind=""]{display:none}') !== -1, "an empty aggregate status takes no space");
 assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
 
 /* The virtual group lives above the host groups and only where groups exist. */
