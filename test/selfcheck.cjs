@@ -4,11 +4,11 @@
  * Loads the real client half in a stubbed browser sandbox (no DOM library) and
  * exercises the two pure ingredients plus the manifest:
  *
- *   - latestByWorkspace(): recency ranking, createdAt fallback, subtree rank,
+ *   - rankWorkspaces(): recency ranking, createdAt fallback, subtree rank,
  *     archived / subagent / blank exclusions, path-boundary safety;
- *   - orderGroups(): ordering, ungrouped bucket last, busy-rank interop, and
+ *   - applyGroupOrder(): ordering, ungrouped bucket last, busy-rank interop, and
  *     the idempotence the no-flicker guarantee rests on;
- *   - statesOf(): the four colour states and their priority;
+ *   - rowStates(): the four colour states and their priority;
  *   - the flicker contract: the client half contains no timer, and the sorting
  *     effect depends on the Sessions/Workspaces snapshots only.
  *
@@ -133,7 +133,7 @@ const workspaces = {
     { workspaceId: "w6", path: "C:\\work\\folder10", createdAt: 2, sessionIds: [] },
   ],
 };
-const ranks = t.latestByWorkspace(sessions, workspaces, true);
+const ranks = t.rankWorkspaces(sessions, workspaces, true);
 
 assert.equal(ranks.get("w1"), 100, "own session recency");
 assert.equal(ranks.get("w2"), 300, "own session recency");
@@ -144,7 +144,7 @@ assert.equal(ranks.get("w6"), 2, "path boundary: folder10 is not a child of fold
 
 /* Flat grouping: no nesting in the sidebar, so a parent is not boosted by a
    child that renders as its sibling. */
-const flatRanks = t.latestByWorkspace(sessions, workspaces, false);
+const flatRanks = t.rankWorkspaces(sessions, workspaces, false);
 assert.equal(flatRanks.get("w3"), 10, "flat grouping ranks a parent by its own sessions/createdAt");
 assert.equal(flatRanks.get("w4"), 900, "the child keeps its own recency in flat grouping");
 
@@ -157,7 +157,7 @@ const chain = {
     { workspaceId: "deep", path: "C:\\a\\b\\c", createdAt: 3, sessionIds: ["deepSession"] },
   ],
 };
-const chainRanks = t.latestByWorkspace(
+const chainRanks = t.rankWorkspaces(
   { phase: "ready", byId: { deepSession: session("deepSession", 777) } },
   { phase: "ready", items: chain.items.slice().reverse() },
   true
@@ -166,21 +166,21 @@ assert.equal(chainRanks.get("top"), 777, "the root of a chain climbs through two
 assert.equal(chainRanks.get("mid"), 777, "the middle of a chain climbs through one level");
 
 /* An empty workspace with no children falls back to createdAt. */
-const lonely = t.latestByWorkspace(
+const lonely = t.rankWorkspaces(
   { phase: "ready", byId: {} },
   { phase: "ready", items: [{ workspaceId: "only", path: "C:\\x", createdAt: 42, sessionIds: [] }] }
 );
 assert.equal(lonely.get("only"), 42, "empty workspace falls back to createdAt");
 
 /* A blank-only workspace also falls back instead of sorting to the bottom. */
-const blankOnly = t.latestByWorkspace(sessions, {
+const blankOnly = t.rankWorkspaces(sessions, {
   phase: "ready",
   items: [{ workspaceId: "draft", path: "C:\\draft", createdAt: 1234, sessionIds: ["blank"] }],
 });
 assert.equal(blankOnly.get("draft"), 1234, "blank draft does not zero the workspace");
 
 /* ISO createdAt is accepted too. */
-const isoCreated = t.latestByWorkspace(
+const isoCreated = t.rankWorkspaces(
   { phase: "ready", byId: {} },
   { phase: "ready", items: [{ workspaceId: "iso", path: "C:\\iso", createdAt: "2026-01-02T03:04:05.000Z", sessionIds: [] }] }
 );
@@ -209,7 +209,7 @@ const entries = [
   { id: "", section: ungrouped },
 ];
 
-const first = t.orderGroups(entries, ranks);
+const first = t.applyGroupOrder(entries, ranks);
 assert.ok(first > 0, "the first pass must write");
 assert.equal(parent.getAttribute("data-rs-root"), "true", "the parent becomes a flex column");
 /* w4 900 > w3 900 (tie, DOM order w4 first) > w2 300 > w1 100 > ungrouped */
@@ -221,26 +221,26 @@ assert.equal(ungrouped.style.order, "4", "the ungrouped bucket stays last");
 assert.equal(ungrouped.getAttribute("data-rs-rank"), "4");
 
 /* The no-flicker contract: a repeated pass over unchanged data writes nothing. */
-const second = t.orderGroups(entries, ranks);
+const second = t.applyGroupOrder(entries, ranks);
 assert.equal(second, 0, "a repeated pass must not touch the DOM");
 
 /* Busy-rank interop: the optional urgency band outranks recency. */
 s1.attrs["data-busy-rank"] = "2";
-const third = t.orderGroups(entries, ranks);
+const third = t.applyGroupOrder(entries, ranks);
 assert.ok(third > 0, "a busy-rank change reorders");
 assert.equal(s1.style.order, "0", "busy band wins over recency");
 assert.equal(s4.style.order, "1");
 
 /* Remove the busy band, everything returns to recency order. */
 delete s1.attrs["data-busy-rank"];
-t.orderGroups(entries, ranks);
+t.applyGroupOrder(entries, ranks);
 assert.equal(s4.style.order, "0");
 
 /* A single group is never touched (no flex container without siblings). */
 const singleParent = el({});
 const single = section("w1");
 single.parentElement = singleParent;
-assert.equal(t.orderGroups([{ id: "w1", section: single }], ranks), 0);
+assert.equal(t.applyGroupOrder([{ id: "w1", section: single }], ranks), 0);
 
 /* ------------------------------ states -------------------------------- */
 
@@ -249,7 +249,7 @@ const statuses = new Map([
   ["b", { running: false, completionUnread: true }],
   ["c", { running: false, completionUnread: false, pendingInteraction: { kind: "question" } }],
 ]);
-const states = t.statesOf(sessions, statuses);
+const states = t.rowStates(sessions, statuses);
 assert.equal(states.a, "running");
 assert.equal(states.b, "unread");
 assert.equal(states.c, "waiting", "waiting on the user outranks everything");
@@ -258,7 +258,7 @@ assert.equal(states.blank, undefined, "blank drafts are never coloured");
 assert.equal(states.sub, undefined, "subagent sessions are never coloured");
 
 /* Without statuses the session fields are the fallback. */
-const fallbackStates = t.statesOf(
+const fallbackStates = t.rowStates(
   { phase: "ready", byId: { x: session("x", 1, { running: true }), y: session("y", 1, { completed: true }) } },
   null
 );
@@ -354,7 +354,7 @@ assert.equal(statusHookUses, 1, "the status feed is subscribed in exactly one pl
 const sortEffect = code.slice(code.indexOf("layout(function () {"), code.indexOf("}, [sessions, workspaces]);"));
 assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sortNow");
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
-assert.equal(/sortNow|orderGroups/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
+assert.equal(/sortNow|applyGroupOrder/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
 assert.equal(displayNone.length, 2, "display:none only in the plugin's own recent rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
@@ -379,7 +379,7 @@ assert.ok(code.indexOf("height:32px") !== -1, "recent rows use the host row heig
 assert.ok(code.indexOf("font-size:14px") !== -1, "recent titles use the host title size");
 assert.ok(code.indexOf("dsh.workspace.view.") !== -1, "the view store key is known");
 assert.ok(code.indexOf("viewOrderIsManual()") !== -1, "the sort pass consults the view order setting");
-assert.ok(code.indexOf("clearOrder(entries)") !== -1, "manual order releases the plugin's ordering");
+assert.ok(code.indexOf("clearOrder(groups)") !== -1, "manual order releases the plugin's ordering");
 
 /* The section title is localized through the host locale namespace. */
 assert.ok(code.indexOf('var NS = "recent-sessions"') !== -1, "the locale namespace is declared");

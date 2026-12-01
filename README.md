@@ -42,7 +42,6 @@ dsh plugin --profile desktop add "link:C:\Users\<вы>\repo\dsh-recent-sessions"
 
 или в GUI: **Плагины → Добавить плагин** → указать каталог пакета.
 
-
 ## Ограничения
 
 - Опирается на DOM хоста: контейнер группы с классом `_groupSection`, заголовки `data-row-key="workspace:<id>"`, строки `data-row-key="session:<id>"`, слот `shell.overlay`; смена этих имён ломает плагин.

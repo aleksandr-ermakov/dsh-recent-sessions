@@ -175,50 +175,58 @@
           cssTag = tag;
         }
 
-        function sectionOf(header) {
-          var current = header.parentElement;
-          while (current !== null && current !== undefined) {
-            var className = typeof current.className === "string" ? current.className : "";
-            if (className.indexOf(SECTION_TOKEN) !== -1) return current;
-            current = current.parentElement;
-          }
-          return null;
+        /** The workspace section that owns a header row. */
+        function owningSection(header) {
+          if (header === null || header === undefined || typeof header.closest !== "function") return null;
+          return header.closest('[class*="' + SECTION_TOKEN + '"]');
         }
 
-        /** Every rendered workspace group: its header, its section and its id. */
-        function collect() {
-          var out = [];
-          if (typeof document === "undefined") return out;
+        /** Every workspace header currently rendered, paired with its section. */
+        function renderedGroups() {
+          if (typeof document === "undefined") return [];
           var headers = document.querySelectorAll('[data-row-key^="' + HEADER_PREFIX + '"]');
+          var groups = [];
           for (var i = 0; i < headers.length; i += 1) {
             var header = headers[i];
-            var section = sectionOf(header);
+            var section = owningSection(header);
             if (section === null) continue;
             var key = header.getAttribute("data-row-key") || "";
-            out.push({ header: header, section: section, key: key, id: key.slice(HEADER_PREFIX.length) });
+            groups.push({
+              header: header,
+              section: section,
+              key: key,
+              id: key.slice(HEADER_PREFIX.length),
+            });
           }
-          return out;
+          return groups;
         }
 
-        function sessionIdOf(row) {
+        /** Session id carried by a row element (the row itself or its inner holder). */
+        function rowSessionId(row) {
           if (row === null || row === undefined || typeof row.getAttribute !== "function") return null;
           var key = row.getAttribute("data-row-key");
           if (typeof key !== "string" || key.indexOf(SESSION_PREFIX) !== 0) {
-            if (typeof row.querySelector === "function") {
-              var inner = row.querySelector('[data-row-key^="' + SESSION_PREFIX + '"]');
-              if (inner !== null) key = inner.getAttribute("data-row-key");
-            }
+            var holder = typeof row.querySelector === "function"
+              ? row.querySelector('[data-row-key^="' + SESSION_PREFIX + '"]')
+              : null;
+            if (holder !== null) key = holder.getAttribute("data-row-key");
           }
-          return typeof key === "string" && key.indexOf(SESSION_PREFIX) === 0 ? key.slice(SESSION_PREFIX.length) : null;
+          if (typeof key !== "string" || key.indexOf(SESSION_PREFIX) !== 0) return null;
+          return key.slice(SESSION_PREFIX.length);
         }
 
-        function setRowState(row, state) {
-          if (row === null || row === undefined || typeof row.getAttribute !== "function") return;
+        /** Paint one row's state attribute; returns 1 only when the DOM changed. */
+        function writeRowState(row, state) {
+          if (row === null || row === undefined || typeof row.getAttribute !== "function") return 0;
+          var current = row.getAttribute(STATE_ATTR);
           if (state === null || state === undefined) {
-            if (row.getAttribute(STATE_ATTR) !== null) row.removeAttribute(STATE_ATTR);
-            return;
+            if (current === null) return 0;
+            row.removeAttribute(STATE_ATTR);
+            return 1;
           }
-          if (row.getAttribute(STATE_ATTR) !== state) row.setAttribute(STATE_ATTR, state);
+          if (current === state) return 0;
+          row.setAttribute(STATE_ATTR, state);
+          return 1;
         }
 
         /* ------------------------ recency ordering ------------------------- */
@@ -228,128 +236,127 @@
           return snapshot.phase === undefined || snapshot.phase === "ready";
         }
 
-        function statusOf(statuses, id) {
+        function statusFor(statuses, id) {
           if (statuses === null || statuses === undefined) return null;
           if (typeof statuses.get === "function") return statuses.get(id) || null;
           return statuses[id] || null;
         }
 
+        /** Whether `child` is a path strictly inside `parent` (separator-aware). */
+        function pathIsInside(parent, child) {
+          if (child.length <= parent.length) return false;
+          return child.indexOf(parent + "\\") === 0 || child.indexOf(parent + "/") === 0;
+        }
+
         /**
-         * workspaceId -> freshest `updatedAt` of its own sessions.
-         *
-         * An empty workspace keeps its place by creation time instead of sinking
-         * below every project that merely has an old session. `subtree` is true
-         * only when the sidebar actually nests child groups under a parent
-         * (workspace-tree grouping): there a child group cannot leave its parent,
-         * so the parent ranks by the freshest session of its whole subtree.
+         * Freshness per workspace: the newest usable session stamp, creation time
+         * when nothing qualifies, and - for nested tree sections only - the best
+         * value found anywhere in the subtree.
          */
-        function latestByWorkspace(sessions, workspaces, subtree) {
-          var map = new Map();
-          if (sessions === null || sessions === undefined || workspaces === null || workspaces === undefined) return map;
+        function rankWorkspaces(sessions, workspaces, subtree) {
+          var ranks = new Map();
+          if (sessions === null || sessions === undefined || workspaces === null || workspaces === undefined) return ranks;
           var byId = sessions.byId || {};
           var items = workspaces.items || [];
           var archived = new Set(workspaces.archivedSessionIds || []);
           var created = new Map();
           for (var i = 0; i < items.length; i += 1) {
-            var workspace = items[i];
-            var ids = workspace.sessionIds || [];
-            var latest = 0;
-            for (var j = 0; j < ids.length; j += 1) {
-              var session = byId[ids[j]];
-              if (session === undefined || session === null) continue;
-              if (session.blank === true) continue;
-              if (session.origin === "subagent") continue;
-              if (archived.has(session.id)) continue;
-              var updated = typeof session.updatedAt === "number" ? session.updatedAt : 0;
-              if (updated > latest) latest = updated;
-            }
-            map.set(workspace.workspaceId, latest);
-            created.set(workspace.workspaceId, workspace.createdAt);
+            ranks.set(items[i].workspaceId, 0);
+            created.set(items[i].workspaceId, items[i].createdAt);
           }
-          map.forEach(function (value, id) {
+          for (var w = 0; w < items.length; w += 1) {
+            var members = items[w].sessionIds || [];
+            for (var s = 0; s < members.length; s += 1) {
+              var session = byId[members[s]];
+              if (session === undefined || session === null) continue;
+              if (session.blank === true || session.origin === "subagent") continue;
+              if (archived.has(session.id)) continue;
+              var stamp = typeof session.updatedAt === "number" ? session.updatedAt : 0;
+              if (stamp > (ranks.get(items[w].workspaceId) || 0)) ranks.set(items[w].workspaceId, stamp);
+            }
+          }
+          ranks.forEach(function (value, id) {
             if (value !== 0) return;
-            var at = created.get(id);
-            var parsed = typeof at === "number" ? at : (typeof at === "string" ? Date.parse(at) : NaN);
-            if (Number.isFinite(parsed) && parsed > 0) map.set(id, parsed);
+            var createdAt = created.get(id);
+            var parsed = typeof createdAt === "number" ? createdAt
+              : (typeof createdAt === "string" ? Date.parse(createdAt) : NaN);
+            if (Number.isFinite(parsed) && parsed > 0) ranks.set(id, parsed);
           });
-          if (subtree !== true) return map;
+          if (subtree !== true) return ranks;
           var paths = [];
           for (var p = 0; p < items.length; p += 1) {
-            var row = items[p];
-            if (typeof row.path !== "string" || row.path === "") continue;
-            var normalized = row.path.replace(/[\\/]+$/, "").toLowerCase();
-            paths.push({ id: row.workspaceId, path: normalized, depth: normalized.split(/[\\/]+/).length });
+            if (typeof items[p].path !== "string" || items[p].path === "") continue;
+            var normalized = items[p].path.replace(/[\\/]+$/, "").toLowerCase();
+            paths.push({
+              id: items[p].workspaceId,
+              path: normalized,
+              depth: normalized.split(/[\\/]+/).length,
+            });
           }
-          /* Deepest first: a parent then sees the already-boosted child value,
-             so a chain of three or more levels does not depend on item order. */
-          paths.sort(function (a, b) { return b.depth - a.depth; });
-          for (var a = 0; a < paths.length; a += 1) {
-            var parent = paths[a];
-            var own = map.get(parent.id) || 0;
-            var best = own;
-            for (var b = 0; b < paths.length; b += 1) {
-              var child = paths[b];
-              if (child.id === parent.id || child.path.length <= parent.path.length) continue;
-              if (child.path.indexOf(parent.path + "\\") !== 0 && child.path.indexOf(parent.path + "/") !== 0) continue;
-              var childValue = map.get(child.id) || 0;
-              if (childValue > best) best = childValue;
+          paths.sort(function (left, right) { return right.depth - left.depth; });
+          for (var deep = 0; deep < paths.length; deep += 1) {
+            var best = ranks.get(paths[deep].id) || 0;
+            for (var inner = 0; inner < paths.length; inner += 1) {
+              if (paths[inner].id === paths[deep].id) continue;
+              if (!pathIsInside(paths[deep].path, paths[inner].path)) continue;
+              var candidate = ranks.get(paths[inner].id) || 0;
+              if (candidate > best) best = candidate;
             }
-            if (best !== own) map.set(parent.id, best);
+            if (best > (ranks.get(paths[deep].id) || 0)) ranks.set(paths[deep].id, best);
           }
-          return map;
+          return ranks;
         }
 
-        function busyRankOf(section) {
-          var raw = section.getAttribute(BUSY_RANK_ATTR);
+        /** Numeric `data-*` attribute, 0 when absent or not a number. */
+        function numericAttribute(element, name) {
+          var raw = element.getAttribute(name);
           if (raw === null || raw === "") return 0;
           var value = Number(raw);
           return Number.isFinite(value) ? value : 0;
         }
 
         /**
-         * Write flex `order` on every sibling group.
-         *
-         * Returns the number of DOM writes, which is what the tests assert: a
-         * repeated pass over unchanged data must write nothing.
+         * Apply freshness order to every sibling set of workspace groups.
+         * Only changed values are written, so a repeated pass is invisible.
          */
-        function orderGroups(entries, latest) {
-          var byParent = new Map();
-          for (var i = 0; i < entries.length; i += 1) {
-            var parent = entries[i].section.parentElement;
-            if (parent === null || parent === undefined) continue;
-            var list = byParent.get(parent);
-            if (list === undefined) {
-              list = [];
-              byParent.set(parent, list);
+        function applyGroupOrder(groups, ranks) {
+          var siblings = new Map();
+          groups.forEach(function (group) {
+            var parent = group.section.parentElement;
+            if (parent === null || parent === undefined) return;
+            var bucket = siblings.get(parent);
+            if (bucket === undefined) {
+              bucket = [];
+              siblings.set(parent, bucket);
             }
-            list.push(entries[i]);
-          }
+            bucket.push(group);
+          });
           var writes = 0;
-          byParent.forEach(function (list, parent) {
-            if (list.length < 2) return;
+          siblings.forEach(function (bucket, parent) {
+            if (bucket.length < 2) return;
             if (parent.getAttribute(ROOT_ATTR) !== "true") {
               parent.setAttribute(ROOT_ATTR, "true");
               writes += 1;
             }
-            list.sort(function (a, b) {
-              var ua = a.id === "" ? 1 : 0;
-              var ub = b.id === "" ? 1 : 0;
-              if (ua !== ub) return ua - ub;
-              var ra = busyRankOf(a.section);
-              var rb = busyRankOf(b.section);
-              if (ra !== rb) return rb - ra;
-              var la = a.id === "" ? -1 : (latest.get(a.id) || 0);
-              var lb = b.id === "" ? -1 : (latest.get(b.id) || 0);
-              return lb - la;
+            var ordered = bucket.slice().sort(function (left, right) {
+              var leftLoose = left.id === "";
+              var rightLoose = right.id === "";
+              if (leftLoose !== rightLoose) return leftLoose ? 1 : -1;
+              var leftBusy = numericAttribute(left.section, BUSY_RANK_ATTR);
+              var rightBusy = numericAttribute(right.section, BUSY_RANK_ATTR);
+              if (leftBusy !== rightBusy) return rightBusy - leftBusy;
+              var leftRank = leftLoose ? -1 : (ranks.get(left.id) || 0);
+              var rightRank = rightLoose ? -1 : (ranks.get(right.id) || 0);
+              return rightRank - leftRank;
             });
-            for (var k = 0; k < list.length; k += 1) {
-              var section = list[k].section;
-              var value = String(k);
-              if (section.style.order !== value) {
-                section.style.order = value;
+            for (var k = 0; k < ordered.length; k += 1) {
+              var section = ordered[k].section;
+              var wanted = String(k);
+              if (section.style.order !== wanted) {
+                section.style.order = wanted;
                 writes += 1;
               }
-              if (section.getAttribute(RANK_ATTR) !== value) section.setAttribute(RANK_ATTR, value);
+              if (section.getAttribute(RANK_ATTR) !== wanted) section.setAttribute(RANK_ATTR, wanted);
             }
           });
           return writes;
@@ -358,45 +365,39 @@
         /* ---------------------------- colours ------------------------------ */
 
         /**
-         * running / unread / waiting per session id.
-         *
-         * Waiting on the user outranks everything; running outranks unread.
+         * Colour state per session id: waiting for the user, running, or
+         * finished-unread; null means no colour.
          */
-        function statesOf(sessions, statuses) {
+        function rowStates(sessions, statuses) {
           var byId = (sessions !== null && sessions !== undefined && sessions.byId) || {};
+          var ids = Object.keys(byId);
           var states = {};
-          for (var id in byId) {
-            if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
+          for (var i = 0; i < ids.length; i += 1) {
+            var id = ids[i];
             var session = byId[id];
             if (session === null || session === undefined) continue;
             if (session.blank === true || session.origin === "subagent") continue;
-            var status = statusOf(statuses, id);
+            var status = statusFor(statuses, id);
+            var pending = status !== null && status.pendingInteraction ? status.pendingInteraction.kind : undefined;
+            var waiting = pending === "approval" || pending === "plan-review" || pending === "question";
             var running = status !== null ? status.running === true : session.running === true;
             var unread = status !== null ? status.completionUnread === true : session.completed === true;
-            var pending = status !== null && status.pendingInteraction !== null && status.pendingInteraction !== undefined
-              ? status.pendingInteraction.kind
-              : undefined;
-            var waiting = pending === "approval" || pending === "plan-review" || pending === "question";
-            states[id] = waiting ? "waiting" : running ? "running" : unread ? "unread" : null;
+            if (waiting) states[id] = "waiting";
+            else if (running) states[id] = "running";
+            else if (unread) states[id] = "unread";
+            else states[id] = null;
           }
           return states;
         }
 
         /* ----------------------------- passes ------------------------------ */
 
-        function liveEntries() {
-          return collect();
-        }
-
-        /** True when at least one rendered group sits inside another group's section. */
-        function sidebarIsTree(entries) {
-          for (var i = 0; i < entries.length; i += 1) {
-            var node = entries[i].section.parentElement;
-            while (node !== null && node !== undefined) {
-              var className = typeof node.className === "string" ? node.className : "";
-              if (className.indexOf(SECTION_TOKEN) !== -1) return true;
-              node = node.parentElement;
-            }
+        /** True when at least one rendered group lives inside another group's section. */
+        function groupsAreNested(groups) {
+          for (var i = 0; i < groups.length; i += 1) {
+            var parent = groups[i].section.parentElement;
+            if (parent !== null && parent !== undefined && typeof parent.closest === "function"
+              && parent.closest('[class*="' + SECTION_TOKEN + '"]') !== null) return true;
           }
           return false;
         }
@@ -408,7 +409,7 @@
           if (!ready(sessions) || !ready(workspaces)) return null;
           if (runtime.ranks === null || runtime.ranksSessions !== sessions || runtime.ranksWorkspaces !== workspaces
             || runtime.ranksSubtree !== subtree) {
-            runtime.ranks = latestByWorkspace(sessions, workspaces, subtree);
+            runtime.ranks = rankWorkspaces(sessions, workspaces, subtree);
             runtime.ranksSessions = sessions;
             runtime.ranksWorkspaces = workspaces;
             runtime.ranksSubtree = subtree;
@@ -466,11 +467,11 @@
          * and the forced flex container. Runs when the view switches to manual, so
          * the host's own order is visible again. Idempotent.
          */
-        function clearOrder(entries) {
+        function clearOrder(groups) {
           var writes = 0;
           var parents = new Set();
-          for (var i = 0; i < entries.length; i += 1) {
-            var section = entries[i].section;
+          for (var i = 0; i < groups.length; i += 1) {
+            var section = groups[i].section;
             if (section.style !== undefined && section.style !== null && section.style.order !== "") {
               if (typeof section.style.removeProperty === "function") section.style.removeProperty("order");
               else section.style.order = "";
@@ -492,14 +493,14 @@
         /** Synchronous sort pass. Never called from a status subscription. */
         function sortNow() {
           if (disposed) return 0;
-          var entries = liveEntries();
+          var groups = renderedGroups();
           var writes = 0;
-          if (entries.length > 0) {
+          if (groups.length > 0) {
             if (viewOrderIsManual()) {
-              writes = clearOrder(entries);
+              writes = clearOrder(groups);
             } else {
-              var ranks = ranksNow(sidebarIsTree(entries));
-              if (ranks !== null) writes = orderGroups(entries, ranks);
+              var ranks = ranksNow(groupsAreNested(groups));
+              if (ranks !== null) writes = applyGroupOrder(groups, ranks);
             }
           }
           /* The virtual group follows the same pass: present exactly where groups are. */
@@ -520,17 +521,14 @@
         function paintNow() {
           if (disposed) return 0;
           if (!ready(runtime.sessions)) return 0;
-          var states = statesOf(runtime.sessions, runtime.statuses);
+          var states = rowStates(runtime.sessions, runtime.statuses);
           var rows = paintedRows();
           var writes = 0;
           for (var i = 0; i < rows.length; i += 1) {
             var row = rows[i];
-            var id = sessionIdOf(row);
+            var id = rowSessionId(row);
             var wanted = id === null ? null : (states[id] || null);
-            if (row.getAttribute(STATE_ATTR) !== wanted) {
-              setRowState(row, wanted);
-              writes += 1;
-            }
+            writes += writeRowState(row, wanted);
           }
           paintRecentRows();
           return writes;
@@ -795,7 +793,7 @@
           var node = runtime.recentNode;
           if (node === null || node === undefined || node.isConnected !== true) return 0;
           if (!ready(runtime.sessions)) return 0;
-          var states = statesOf(runtime.sessions, runtime.statuses);
+          var states = rowStates(runtime.sessions, runtime.statuses);
           var byId = runtime.sessions.byId || {};
           var current = currentSessionId();
           var now = Date.now();
@@ -805,10 +803,7 @@
             var row = rows[i];
             var id = row.getAttribute("data-rs-recent-row");
             var wanted = id === null ? null : (states[id] || null);
-            if (row.getAttribute(STATE_ATTR) !== wanted) {
-              setRowState(row, wanted);
-              writes += 1;
-            }
+            writes += writeRowState(row, wanted);
             var isCurrent = id !== null && current !== null && id === current;
             if ((row.getAttribute("data-current") === "true") !== isCurrent) {
               if (isCurrent) {
@@ -843,7 +838,7 @@
          */
         function recentNow() {
           if (disposed) return 0;
-          var entries = liveEntries();
+          var entries = renderedGroups();
           if (entries.length === 0) { removeRecent(); return 0; }
           var container = topLevelContainer(entries);
           if (container === null) { removeRecent(); return 0; }
@@ -1115,18 +1110,18 @@
           });
         }
 
-        /* Test hooks: pure functions, no DOM required except orderGroups. */
+        /* Test hooks: pure functions, no DOM required except applyGroupOrder. */
         exports.__test = {
-          latestByWorkspace: latestByWorkspace,
-          orderGroups: orderGroups,
+          rankWorkspaces: rankWorkspaces,
+          applyGroupOrder: applyGroupOrder,
           clearOrder: clearOrder,
           viewOrderIsManual: viewOrderIsManual,
-          statesOf: statesOf,
+          rowStates: rowStates,
           recentRowStatusKind: recentRowStatusKind,
           recentSessions: recentSessions,
           timeText: timeText,
-          sectionOf: sectionOf,
-          sessionIdOf: sessionIdOf,
+          owningSection: owningSection,
+          rowSessionId: rowSessionId,
           ready: ready,
         };
 
