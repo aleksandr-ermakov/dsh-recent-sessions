@@ -382,6 +382,7 @@ assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands
 assert.ok(code.indexOf("workspaceAncestors") !== -1, "nested groups are expanded through the path chain");
 assert.ok(code.indexOf("rs-reveal-flash") !== -1, "the revealed host row is flashed");
 assert.ok(code.indexOf("row.focus()") !== -1, "the revealed tree row receives focus");
+assert.ok(code.indexOf("openSession(sessionId)") !== -1, "the revealed tree row is selected (opened) too");
 assert.ok(code.indexOf("data-rs-recent-manual") !== -1, "the header exposes a manual-order badge");
 assert.ok(code.indexOf("paintRecentManual") !== -1, "the badge follows the view order setting");
 assert.ok(code.indexOf('"recent.manual.badge"') !== -1, "the badge text is localized");

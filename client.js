@@ -762,6 +762,10 @@
             }
             return false;
           }
+          /* Select (open) the Session first, then re-query: the host may recreate the row. */
+          openSession(sessionId);
+          var selected = sessionRowById(sessionId);
+          if (selected !== null) row = selected;
           try { row.focus(); } catch (error) { /* not focusable in this host */ }
           try { row.scrollIntoView({ block: "nearest" }); } catch (error) { /* older engines */ }
           flashSessionRow(row);
