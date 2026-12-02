@@ -60,6 +60,9 @@
         var BUSY_RANK_ATTR = "data-busy-rank";
         var CSS_ID = "dsh-recent-sessions/css";
         var RECENT_LIMIT = 5;
+        /* Material "history" glyph, supplied as an SVG and colored via currentColor. */
+        var HISTORY_ICON = '<svg class="rs-recent-history" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12,22q-3.55,0-6.26-2.18T2.25,14.27q-0.1-0.42 0.15-0.76t0.67-0.39t0.75,0.2T4.28,14q0.67,2.63 2.81,4.31T12,20q3.35,0 5.68-2.32T20,12T17.68,6.32T12,4Q9.85,4 8.01,5.06T5.1,8H7Q7.43,8 7.71,8.29T8,9Q8,9.42 7.71,9.71T7,10H3.6Q3.05,10 2.73,9.56T2.58,8.63Q3.63,5.68 6.2,3.84T12,2q2.08,0 3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Zm1-10.4l2.5,2.5q0.28,0.28 0.28,0.7q0,0.43-0.28,0.7t-0.7,0.28T14.1,15.5l-2.8-2.8q-0.15-0.15-0.22-0.34T11,11.98V8q0-0.43 0.29-0.71T12,7t0.71,0.29T13,8v3.6Z"/></svg>';
+        var TRIANGLE_ICON = '<svg class="rs-recent-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.5 9 6 4 9.5Z" fill="currentColor"/></svg>';
         var RECENT_COLLAPSED_KEY = "dsh.recent-sessions.recentCollapsed.v1";
         /* The workspace browser's own view state ("Updated" / "Manual"), written
            by its persisted client store. */
@@ -113,11 +116,18 @@
           '[' + STATE_ATTR + '="waiting"] [class*="_title"],.rs-recent-row[' + STATE_ATTR + '="waiting"] .rs-recent-title{color:var(--dsw-alias-state-warn-label,#d99a2b)}',
           /* Virtual "Recent" group: plugin-owned markup that imitates one host group. */
           ".rs-recent{order:-1;flex:0 0 auto;display:flex;flex-direction:column;padding:2px 0 6px;margin:0 0 4px;border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.1))}",
-          ".rs-recent-head{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;height:28px;margin:0;padding:0 10px 0 8px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#cfd3d8);font:inherit;font-size:12px;line-height:1.2;text-align:left;cursor:pointer}",
+          ".rs-recent-head{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;height:28px;margin:0;padding:0 10px 0 8px;border:none;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary,#cfd3d8);font:inherit;font-size:12px;line-height:1.2;text-align:left;cursor:pointer}",
           ".rs-recent-head:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06))}",
           ".rs-recent-head:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
-          ".rs-recent-chevron{flex:none;width:12px;height:12px;color:var(--dsw-alias-label-tertiary,#8a8f98);transform:rotate(90deg);transition:transform .12s}",
+          /* Leading slot: history by default, then the expand triangle on hover,
+             exactly like the host's workspace header (folder -> chevron). */
+          ".rs-recent-leading{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8a8f98)}",
+          ".rs-recent-history{display:inline-flex;width:14px;height:14px}",
+          ".rs-recent-chevron{display:none;width:12px;height:12px;color:var(--dsw-alias-label-caption,#adb2b8);transform:rotate(90deg);transition:transform .15s var(--ds-ease-in-out,ease)}",
           '.rs-recent[data-collapsed="true"] .rs-recent-chevron{transform:rotate(0)}',
+          "@media (hover:hover){.rs-recent-head:hover .rs-recent-history{display:none}.rs-recent-head:hover .rs-recent-chevron{display:inline-flex}}",
+          ".rs-recent-head:focus-visible .rs-recent-history{display:none}",
+          ".rs-recent-head:focus-visible .rs-recent-chevron{display:inline-flex}",
           ".rs-recent-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}",
           /* Sorting is disabled while the view order is Manual; a small pill says so. */
           ".rs-recent-manual{display:none;flex:none;align-items:center;height:16px;padding:0 5px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.14));border-radius:8px;color:var(--dsw-alias-label-tertiary,#8a8f98);font-size:10px;line-height:14px;white-space:nowrap}",
@@ -862,7 +872,7 @@
           head.type = "button";
           head.className = "rs-recent-head";
           head.setAttribute("aria-expanded", runtime.recentCollapsed ? "false" : "true");
-          head.innerHTML = '<svg class="rs-recent-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.2 2.6 7.8 6l-3.6 3.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          head.innerHTML = '<span class="rs-recent-leading" aria-hidden="true">' + HISTORY_ICON + TRIANGLE_ICON + '</span>';
           var label = document.createElement("span");
           label.className = "rs-recent-label";
           label.textContent = translate("recent.title");

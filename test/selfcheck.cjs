@@ -367,12 +367,15 @@ assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sor
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
 assert.equal(/sortNow|applyGroupOrder/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
-assert.equal(displayNone.length, 5, "display:none only in the plugin's own recent rules");
+assert.equal(displayNone.length, 8, "display:none only in the plugin's own recent rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
 assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
 assert.ok(code.indexOf(".rs-recent-show{flex:none;display:none") !== -1, "the reveal action is hidden until hover");
 assert.ok(code.indexOf(".rs-recent-manual{display:none") !== -1, "the manual-order badge is hidden while recency sorting is on");
 assert.ok(code.indexOf("@media (hover:none){.rs-recent-show{display:inline-flex}.rs-recent-row .rs-recent-time{display:none}}") !== -1, "touch devices keep the reveal action visible");
+assert.ok(code.indexOf(".rs-recent-chevron{display:none") !== -1, "the expand triangle is hidden until hover");
+assert.ok(code.indexOf(".rs-recent-head:hover .rs-recent-history{display:none}") !== -1, "hover swaps the history icon for the triangle");
+assert.ok(code.indexOf(".rs-recent-head:hover .rs-recent-chevron{display:inline-flex}") !== -1, "hover reveals the expand triangle");
 assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
 assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
 assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands the owning group before scrolling");
@@ -383,6 +386,10 @@ assert.ok(code.indexOf("data-rs-recent-manual") !== -1, "the header exposes a ma
 assert.ok(code.indexOf("paintRecentManual") !== -1, "the badge follows the view order setting");
 assert.ok(code.indexOf('"recent.manual.badge"') !== -1, "the badge text is localized");
 assert.ok(code.indexOf('"recent.manual.hint"') !== -1, "the badge hint is localized");
+assert.ok(code.indexOf("rs-recent-history") !== -1, "the section uses the supplied history icon");
+assert.ok(code.indexOf("rs-recent-leading") !== -1, "both leading glyphs share one 16px slot");
+assert.ok(code.indexOf("border-radius:var(--dsw-radius-md,8px);background:transparent") !== -1, "the header hover matches the host row radius");
+assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-chevron{transform:rotate(0)}') !== -1, "the triangle points right when the section is collapsed");
 assert.ok(code.indexOf('"recent.reveal"') !== -1, "the reveal label is localized");
 assert.ok(code.indexOf('setAttribute("role", "button")') !== -1, "recent rows are containers so they can hold the reveal button");
 
