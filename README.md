@@ -38,6 +38,28 @@
 
 ## Установка
 
+Нужен DSH `>= 0.2.0-rc.2 < 0.3.0`; текущий релиз проверен на **DSH 0.2.2-rc.5**.
+
+### Из GitHub (рекомендуется)
+
+```powershell
+dsh plugin --profile desktop add "github:aleksandr-ermakov/dsh-recent-sessions#v0.2.0"
+```
+
+Замените `desktop` на имя своего профиля (`web`, `desktop`, ...). После установки перезапустите DSH и обновите страницу.
+
+Обновление — та же команда с новым тегом, например `#v0.2.1`.
+
+### Из архива релиза
+
+Скачайте `dsh-recent-sessions-0.2.0.tgz` со [страницы релиза](https://github.com/aleksandr-ermakov/dsh-recent-sessions/releases/tag/v0.2.0) и установите его как локальный файл:
+
+```powershell
+dsh plugin --profile desktop add "file:C:\Users\<вы>\Downloads\dsh-recent-sessions-0.2.0.tgz"
+```
+
+### Для разработки (из каталога)
+
 ```powershell
 dsh plugin --profile desktop add "link:C:\Users\<вы>\repo\dsh-recent-sessions"
 ```
