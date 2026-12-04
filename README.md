@@ -6,7 +6,7 @@
 
 ### 1. Виртуальная группа «Недавние»
 
-- В представлениях **«Рабочее пространство»** и **«Дерево»** над всеми группами появляется сворачиваемая группа «Недавние» с **5 самыми свежими сессиями** из всех рабочих областей.
+- В представлениях **«Рабочее пространство»** и **«Дерево»** над всеми группами появляется сворачиваемая группа «Недавние»: **все сессии за последние 24 часа**; если их меньше пяти — **5 последних**. Число сессий внутри суток не ограничено.
 - Архивные сессии, пустой черновик и сабагенты исключаются.
 - Это представление, а не перенос: те же строки остаются и в своих рабочих областях.
 - Строки оформлены как в основном списке: высота 32 px, название 14 px, возраст 10 px справа, подсветка при наведении и у открытой сессии; ведущая 16-px ячейка занята тем же маркером статуса, что и в дереве: «крутилка» у выполняющейся сессии, янтарный кружок у ждущей вашего ответа, зелёный у завершённой непрочитанной; у спокойной сессии ячейка пустая, как и в основном списке.
@@ -69,7 +69,7 @@ dsh plugin --profile desktop add "link:C:\Users\<вы>\repo\dsh-recent-sessions"
 ## Ограничения
 
 - Опирается на DOM хоста: контейнер группы с классом `_groupSection`, заголовки `data-row-key="workspace:<id>"`, строки `data-row-key="session:<id>"`, слот `shell.overlay`; смена этих имён ломает плагин.
-- «Недавние» — фиксированные 5 сессий, без настройки количества и перетаскивания.
+- «Недавние» — все сессии за последние 24 часа, но не меньше 5 последних; количество и размер окна не настраиваются.
 - В режиме «По последнему обновлению» сортировка перекрывает ручной порядок рабочих областей; для ручного порядка выберите «Вручную».
 - Возраст в «Недавних» обновляется на пассах (статусы/изменения сайдбара), таймеров нет — у простаивающего сайдбара время может отставать.
 - Порядок обхода с клавиатуры (Tab) остаётся DOM-порядком, а не визуальным.
@@ -91,4 +91,4 @@ node test/selfcheck.cjs
 
 ## English summary
 
-Sidebar plugin for DeepSeek Harness: a collapsible **Recent** group above the workspace groups (five freshest sessions, visible in the Workspace and Tree views), workspace groups ordered by their newest session only while the view is sorted by last update, and session titles coloured by state (running with the chat's deep-diving shimmer, finished-unread, waiting). Rows in Recent copy the host row styling; manual view order is left untouched.
+Sidebar plugin for DeepSeek Harness: a collapsible **Recent** group above the workspace groups (every session from the last 24 hours, at least the five newest, visible in the Workspace and Tree views), workspace groups ordered by their newest session only while the view is sorted by last update, and session titles coloured by state (running with the chat's deep-diving shimmer, finished-unread, waiting). Rows in Recent copy the host row styling; manual view order is left untouched.

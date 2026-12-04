@@ -59,7 +59,10 @@
         var STATE_ATTR = "data-rs-state";
         var BUSY_RANK_ATTR = "data-busy-rank";
         var CSS_ID = "dsh-recent-sessions/css";
-        var RECENT_LIMIT = 5;
+        /* The Recent group always keeps at least this many rows and additionally
+           shows every session touched during the rolling window. */
+        var RECENT_MIN = 5;
+        var RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
         /* Material "history" glyph, supplied as an SVG and colored via currentColor. */
         var HISTORY_ICON = '<svg class="rs-recent-history" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12,22q-3.55,0-6.26-2.18T2.25,14.27q-0.1-0.42 0.15-0.76t0.67-0.39t0.75,0.2T4.28,14q0.67,2.63 2.81,4.31T12,20q3.35,0 5.68-2.32T20,12T17.68,6.32T12,4Q9.85,4 8.01,5.06T5.1,8H7Q7.43,8 7.71,8.29T8,9Q8,9.42 7.71,9.71T7,10H3.6Q3.05,10 2.73,9.56T2.58,8.63Q3.63,5.68 6.2,3.84T12,2q2.08,0 3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Zm1-10.4l2.5,2.5q0.28,0.28 0.28,0.7q0,0.43-0.28,0.7t-0.7,0.28T14.1,15.5l-2.8-2.8q-0.15-0.15-0.22-0.34T11,11.98V8q0-0.43 0.29-0.71T12,7t0.71,0.29T13,8v3.6Z"/></svg>';
         var TRIANGLE_ICON = '<svg class="rs-recent-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.5 9 6 4 9.5Z" fill="currentColor"/></svg>';
@@ -622,10 +625,15 @@
          * Archive, the blank draft and subagent sessions are excluded, exactly
          * like the host list. The rows also stay inside their own groups: this is
          * a view, not a move.
+         *
+         * With no explicit limit the list contains every session updated during
+         * the last {@link RECENT_WINDOW_MS}, and never fewer than {@link RECENT_MIN}
+         * newest sessions (older rows fill the remainder up to five).
          */
-        function recentSessions(sessions, workspaces, limit) {
+        function recentSessions(sessions, workspaces, limit, now) {
           var out = [];
           if (sessions === null || sessions === undefined) return out;
+          var reference = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
           var byId = sessions.byId || {};
           var archived = new Set((workspaces !== null && workspaces !== undefined && workspaces.archivedSessionIds) || []);
           for (var id in byId) {
@@ -642,7 +650,11 @@
             if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
             return a.id < b.id ? -1 : 1;
           });
-          var max = typeof limit === "number" && limit > 0 ? limit : RECENT_LIMIT;
+          var recentCount = 0;
+          for (var i = 0; i < out.length; i += 1) {
+            if (out[i].updatedAt >= reference - RECENT_WINDOW_MS) recentCount += 1;
+          }
+          var max = typeof limit === "number" && limit > 0 ? limit : Math.max(RECENT_MIN, recentCount);
           return out.slice(0, max);
         }
 
@@ -1051,7 +1063,7 @@
             return 0;
           }
 
-          var items = recentSessions(runtime.sessions, runtime.workspaces, RECENT_LIMIT);
+          var items = recentSessions(runtime.sessions, runtime.workspaces, undefined, Date.now());
           var signature = items.map(function (item) {
             return item.id + "\u0001" + item.title;
           }).join("\u0002") + "\u0003" + (runtime.recentCollapsed ? "1" : "0")

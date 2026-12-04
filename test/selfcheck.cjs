@@ -305,6 +305,50 @@ const withoutLimit = t.recentSessions(recentFixture, recentWorkspaces, 0);
 assert.equal(withoutLimit.length, 3, "an empty limit falls back to the default");
 assert.equal(withoutLimit[0].id, "c");
 
+/* Without an explicit limit: every session from the last 24h, at least five. */
+const windowNow = Date.UTC(2026, 0, 15, 12, 0, 0);
+const at = (hoursAgo) => windowNow - hoursAgo * 3600000;
+const windowFixture = { phase: "ready", byId: {} };
+for (let i = 1; i <= 8; i += 1) windowFixture.byId["r" + i] = session("r" + i, at(i), { title: "R" + i });
+windowFixture.byId.oldA = session("oldA", at(30), { title: "Old A" });
+windowFixture.byId.oldB = session("oldB", at(40), { title: "Old B" });
+const windowed = t.recentSessions(windowFixture, { phase: "ready", items: [] }, undefined, windowNow);
+assert.equal(windowed.length, 8, "all sessions from the last 24 hours are shown even beyond five");
+assert.deepEqual([...windowed].map(function (item) { return item.id; }),
+  ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"], "the window keeps newest-first order");
+
+const fillFixture = {
+  phase: "ready",
+  byId: {
+    r1: session("r1", at(1)),
+    r2: session("r2", at(2)),
+    r3: session("r3", at(3)),
+    o1: session("o1", at(30)),
+    o2: session("o2", at(31)),
+    o3: session("o3", at(32)),
+  },
+};
+const filled = t.recentSessions(fillFixture, { phase: "ready", items: [] }, undefined, windowNow);
+assert.equal(filled.length, 5, "fewer than five sessions in the window are filled up to five");
+assert.deepEqual([...filled].map(function (item) { return item.id; }), ["r1", "r2", "r3", "o1", "o2"]);
+
+const boundaryFixture = {
+  phase: "ready",
+  byId: {
+    exact: session("exact", at(24)),
+    older1: session("older1", at(24) - 1),
+    older2: session("older2", at(48)),
+    older3: session("older3", at(49)),
+    older4: session("older4", at(50)),
+    older5: session("older5", at(51)),
+  },
+};
+const boundary = t.recentSessions(boundaryFixture, { phase: "ready", items: [] }, undefined, windowNow);
+assert.equal(boundary.length, 5, "the five-row floor still applies at the window edge");
+assert.equal(boundary[0].id, "exact", "a session exactly 24 hours old is still recent");
+assert.equal([...boundary].some(function (item) { return item.id === "older5"; }), false,
+  "older rows beyond the five-row floor are not shown");
+
 /* Recent is a pure view: it never consumes or mutates the session list. */
 assert.equal(recentFixture.byId.c.title, "  Gamma  ", "selection does not rewrite the snapshot");
 
@@ -397,7 +441,8 @@ assert.ok(code.indexOf('setAttribute("role", "button")') !== -1, "recent rows ar
 /* The virtual group lives above the host groups and only where groups exist. */
 assert.ok(code.indexOf('"data-rs-recent"') !== -1, "the recent section marks its own DOM");
 assert.ok(code.indexOf("order:-1") !== -1, "the recent group is ordered above every host group");
-assert.ok(code.indexOf("RECENT_LIMIT = 5") !== -1, "the recent group shows five sessions");
+assert.ok(code.indexOf("RECENT_MIN = 5") !== -1, "the recent group keeps at least five sessions");
+assert.ok(code.indexOf("RECENT_WINDOW_MS = 24 * 60 * 60 * 1000") !== -1, "the recent window is one rolling day");
 assert.ok(code.indexOf("recentCollapsed") !== -1, "the collapsed state exists");
 assert.ok(code.indexOf("aria-expanded") !== -1, "the header exposes its expanded state");
 assert.ok(code.indexOf("if (entries.length === 0) { removeRecent(); return 0; }") !== -1, "no group sections, no recent group");
