@@ -305,49 +305,20 @@ const withoutLimit = t.recentSessions(recentFixture, recentWorkspaces, 0);
 assert.equal(withoutLimit.length, 3, "an empty limit falls back to the default");
 assert.equal(withoutLimit[0].id, "c");
 
-/* Without an explicit limit: every session from the last 24h, at least five. */
-const windowNow = Date.UTC(2026, 0, 15, 12, 0, 0);
-const at = (hoursAgo) => windowNow - hoursAgo * 3600000;
-const windowFixture = { phase: "ready", byId: {} };
-for (let i = 1; i <= 8; i += 1) windowFixture.byId["r" + i] = session("r" + i, at(i), { title: "R" + i });
-windowFixture.byId.oldA = session("oldA", at(30), { title: "Old A" });
-windowFixture.byId.oldB = session("oldB", at(40), { title: "Old B" });
-const windowed = t.recentSessions(windowFixture, { phase: "ready", items: [] }, undefined, windowNow);
-assert.equal(windowed.length, 8, "all sessions from the last 24 hours are shown even beyond five");
-assert.deepEqual([...windowed].map(function (item) { return item.id; }),
-  ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"], "the window keeps newest-first order");
-
-const fillFixture = {
-  phase: "ready",
-  byId: {
-    r1: session("r1", at(1)),
-    r2: session("r2", at(2)),
-    r3: session("r3", at(3)),
-    o1: session("o1", at(30)),
-    o2: session("o2", at(31)),
-    o3: session("o3", at(32)),
-  },
-};
-const filled = t.recentSessions(fillFixture, { phase: "ready", items: [] }, undefined, windowNow);
-assert.equal(filled.length, 5, "fewer than five sessions in the window are filled up to five");
-assert.deepEqual([...filled].map(function (item) { return item.id; }), ["r1", "r2", "r3", "o1", "o2"]);
-
-const boundaryFixture = {
-  phase: "ready",
-  byId: {
-    exact: session("exact", at(24)),
-    older1: session("older1", at(24) - 1),
-    older2: session("older2", at(48)),
-    older3: session("older3", at(49)),
-    older4: session("older4", at(50)),
-    older5: session("older5", at(51)),
-  },
-};
-const boundary = t.recentSessions(boundaryFixture, { phase: "ready", items: [] }, undefined, windowNow);
-assert.equal(boundary.length, 5, "the five-row floor still applies at the window edge");
-assert.equal(boundary[0].id, "exact", "a session exactly 24 hours old is still recent");
-assert.equal([...boundary].some(function (item) { return item.id === "older5"; }), false,
-  "older rows beyond the five-row floor are not shown");
+/* Paging: five rows initially and five more per "show more" batch. */
+const manyFixture = { phase: "ready", byId: {} };
+for (let i = 1; i <= 12; i += 1) manyFixture.byId["s" + i] = session("s" + i, 13000 - i * 100, { title: "S" + i });
+const firstPage = t.recentSessions(manyFixture, { phase: "ready", items: [] });
+assert.equal(firstPage.length, 5, "the initial Recent page is five rows");
+assert.deepEqual([...firstPage].map(function (item) { return item.id; }), ["s1", "s2", "s3", "s4", "s5"]);
+const secondPage = t.recentSessions(manyFixture, { phase: "ready", items: [] }, 10);
+assert.equal(secondPage.length, 10, "one show-more batch adds five rows");
+assert.equal(secondPage[9].id, "s10");
+const allSessions = t.recentSessions(manyFixture, { phase: "ready", items: [] }, Infinity);
+assert.equal(allSessions.length, 12, "an unlimited limit exposes every eligible session");
+assert.equal(t.recentVisibleLimit(0), 5, "no batches means the initial five");
+assert.equal(t.recentVisibleLimit(1), 10, "one batch adds five");
+assert.equal(t.recentVisibleLimit(3), 20, "batches accumulate five at a time");
 
 /* Recent is a pure view: it never consumes or mutates the session list. */
 assert.equal(recentFixture.byId.c.title, "  Gamma  ", "selection does not rewrite the snapshot");
@@ -411,7 +382,7 @@ assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sor
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
 assert.equal(/sortNow|applyGroupOrder/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
-assert.equal(displayNone.length, 8, "display:none only in the plugin's own recent rules");
+assert.equal(displayNone.length, 9, "display:none only in the plugin's own recent rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
 assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
 assert.ok(code.indexOf(".rs-recent-show{flex:none;display:none") !== -1, "the reveal action is hidden until hover");
@@ -441,8 +412,17 @@ assert.ok(code.indexOf('setAttribute("role", "button")') !== -1, "recent rows ar
 /* The virtual group lives above the host groups and only where groups exist. */
 assert.ok(code.indexOf('"data-rs-recent"') !== -1, "the recent section marks its own DOM");
 assert.ok(code.indexOf("order:-1") !== -1, "the recent group is ordered above every host group");
-assert.ok(code.indexOf("RECENT_MIN = 5") !== -1, "the recent group keeps at least five sessions");
-assert.ok(code.indexOf("RECENT_WINDOW_MS = 24 * 60 * 60 * 1000") !== -1, "the recent window is one rolling day");
+assert.ok(code.indexOf("RECENT_PAGE = 5") !== -1, "the recent group starts with five rows");
+assert.equal(code.indexOf("RECENT_WINDOW_MS") === -1, true, "the rolling 24h window was replaced by pagination");
+assert.ok(code.indexOf("rs-recent-footer") !== -1, "the Recent list has a footer");
+assert.ok(code.indexOf("rs-recent-more") !== -1, "the footer has a show-more action");
+assert.ok(code.indexOf("rs-recent-collapse") !== -1, "the footer has a collapse action");
+assert.ok(code.indexOf('"recent.more"') !== -1, "the show-more label is localized");
+assert.ok(code.indexOf('"recent.collapse"') !== -1, "the collapse label is localized");
+assert.ok(code.indexOf("runtime.recentExtra += 1") !== -1, "show-more adds one batch");
+assert.ok(code.indexOf("runtime.recentExtra = 0") !== -1, "collapse returns to the initial five");
+assert.ok(code.indexOf("recentVisibleLimit") !== -1, "visible rows are derived from the batch count");
+assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-footer{display:none}') !== -1, "the footer hides with the collapsed list");
 assert.ok(code.indexOf("recentCollapsed") !== -1, "the collapsed state exists");
 assert.ok(code.indexOf("aria-expanded") !== -1, "the header exposes its expanded state");
 assert.ok(code.indexOf("if (entries.length === 0) { removeRecent(); return 0; }") !== -1, "no group sections, no recent group");

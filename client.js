@@ -59,10 +59,9 @@
         var STATE_ATTR = "data-rs-state";
         var BUSY_RANK_ATTR = "data-busy-rank";
         var CSS_ID = "dsh-recent-sessions/css";
-        /* The Recent group always keeps at least this many rows and additionally
-           shows every session touched during the rolling window. */
-        var RECENT_MIN = 5;
-        var RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+        /* The Recent group starts with this many rows; "show more" adds one batch
+           at a time and "collapse" returns to this size. */
+        var RECENT_PAGE = 5;
         /* Material "history" glyph, supplied as an SVG and colored via currentColor. */
         var HISTORY_ICON = '<svg class="rs-recent-history" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12,22q-3.55,0-6.26-2.18T2.25,14.27q-0.1-0.42 0.15-0.76t0.67-0.39t0.75,0.2T4.28,14q0.67,2.63 2.81,4.31T12,20q3.35,0 5.68-2.32T20,12T17.68,6.32T12,4Q9.85,4 8.01,5.06T5.1,8H7Q7.43,8 7.71,8.29T8,9Q8,9.42 7.71,9.71T7,10H3.6Q3.05,10 2.73,9.56T2.58,8.63Q3.63,5.68 6.2,3.84T12,2q2.08,0 3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Zm1-10.4l2.5,2.5q0.28,0.28 0.28,0.7q0,0.43-0.28,0.7t-0.7,0.28T14.1,15.5l-2.8-2.8q-0.15-0.15-0.22-0.34T11,11.98V8q0-0.43 0.29-0.71T12,7t0.71,0.29T13,8v3.6Z"/></svg>';
         var TRIANGLE_ICON = '<svg class="rs-recent-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.5 9 6 4 9.5Z" fill="currentColor"/></svg>';
@@ -88,6 +87,8 @@
           "recent.hour": "h",
           "recent.day": "d",
           "recent.reveal": "Show in tree",
+          "recent.more": "Show more sessions",
+          "recent.collapse": "Collapse",
           "recent.manual.badge": "Manual",
           "recent.manual.hint": "Group sorting is off: the view order is set to Manual",
         };
@@ -99,6 +100,8 @@
           "recent.hour": "ч",
           "recent.day": "д",
           "recent.reveal": "Показать в дереве",
+          "recent.more": "Показать больше сеансов",
+          "recent.collapse": "Свернуть",
           "recent.manual.badge": "Вручную",
           "recent.manual.hint": "Сортировка групп выключена: в настройках вида выбран режим «Вручную»",
         };
@@ -151,6 +154,13 @@
           "@media (prefers-reduced-motion:reduce){.rs-dot-spinner-motion,.rs-dot-spinner-arc{animation:none}.rs-dot-spinner-arc{stroke-dasharray:18 150;stroke-dashoffset:-3}}",
           ".rs-recent-list{display:flex;flex-direction:column}",
           '.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}',
+          /* Footer actions under the Recent rows: load one more batch or return
+             to the initial five rows. */
+          ".rs-recent-footer{display:flex;align-items:center;gap:14px;padding:2px 10px 0 28px}",
+          ".rs-recent-more,.rs-recent-collapse{flex:none;margin:0;padding:4px 0;border:none;border-radius:4px;background:transparent;color:var(--dsw-alias-label-tertiary,#8a8f98);font:inherit;font-size:12px;line-height:16px;text-align:left;cursor:pointer}",
+          ".rs-recent-more:hover,.rs-recent-collapse:hover{color:var(--dsw-alias-label-primary,#e8e8e8)}",
+          ".rs-recent-more:focus-visible,.rs-recent-collapse:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:2px}",
+          '.rs-recent[data-collapsed="true"] .rs-recent-footer{display:none}',
           /* Recent rows copy the host session row: same 32px height, padding,
              title/age type, hover fill and current-session fill. The 16px leading
              cell carries the same status marker and keeps titles aligned with the
@@ -189,6 +199,7 @@
           recentNode: null,
           recentSignature: "",
           recentCollapsed: false,
+          recentExtra: 0,
           viewManual: false,
         };
         runtime.recentCollapsed = readCollapsed();
@@ -625,15 +636,10 @@
          * Archive, the blank draft and subagent sessions are excluded, exactly
          * like the host list. The rows also stay inside their own groups: this is
          * a view, not a move.
-         *
-         * With no explicit limit the list contains every session updated during
-         * the last {@link RECENT_WINDOW_MS}, and never fewer than {@link RECENT_MIN}
-         * newest sessions (older rows fill the remainder up to five).
          */
-        function recentSessions(sessions, workspaces, limit, now) {
+        function recentSessions(sessions, workspaces, limit) {
           var out = [];
           if (sessions === null || sessions === undefined) return out;
-          var reference = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
           var byId = sessions.byId || {};
           var archived = new Set((workspaces !== null && workspaces !== undefined && workspaces.archivedSessionIds) || []);
           for (var id in byId) {
@@ -650,12 +656,14 @@
             if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
             return a.id < b.id ? -1 : 1;
           });
-          var recentCount = 0;
-          for (var i = 0; i < out.length; i += 1) {
-            if (out[i].updatedAt >= reference - RECENT_WINDOW_MS) recentCount += 1;
-          }
-          var max = typeof limit === "number" && limit > 0 ? limit : Math.max(RECENT_MIN, recentCount);
+          var max = typeof limit === "number" && limit > 0 ? limit : RECENT_PAGE;
           return out.slice(0, max);
+        }
+
+        /** Rows visible after `extra` "show more" batches (initial page is five). */
+        function recentVisibleLimit(extra) {
+          var batches = typeof extra === "number" && extra > 0 ? Math.floor(extra) : 0;
+          return RECENT_PAGE * (1 + batches);
         }
 
         /** Compact age, localized through the same host namespace as the title. */
@@ -877,8 +885,8 @@
           return root;
         }
 
-        /** Rebuild the header and rows inside one stable root element. */
-        function fillRecent(root, items) {
+        /** Rebuild the header, rows and footer inside one stable root element. */
+        function fillRecent(root, items, hasMore) {
           while (root.firstChild !== null && root.firstChild !== undefined) root.removeChild(root.firstChild);
           root.setAttribute("aria-label", translate("recent.aria"));
           if (runtime.recentCollapsed) root.setAttribute("data-collapsed", "true");
@@ -912,6 +920,50 @@
           var now = Date.now();
           for (var i = 0; i < items.length; i += 1) list.appendChild(recentRow(items[i], now));
           root.appendChild(list);
+
+          if (!hasMore && runtime.recentExtra <= 0) return;
+          var footer = document.createElement("div");
+          footer.className = "rs-recent-footer";
+          if (hasMore) {
+            var more = document.createElement("button");
+            more.type = "button";
+            more.className = "rs-recent-more";
+            more.textContent = translate("recent.more");
+            more.addEventListener("click", function (event) {
+              if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
+              runtime.recentExtra += 1;
+              runtime.recentSignature = "";
+              recentNow();
+              focusRecentAction(".rs-recent-more", ".rs-recent-collapse");
+            });
+            footer.appendChild(more);
+          }
+          if (runtime.recentExtra > 0) {
+            var collapse = document.createElement("button");
+            collapse.type = "button";
+            collapse.className = "rs-recent-collapse";
+            collapse.textContent = translate("recent.collapse");
+            collapse.addEventListener("click", function (event) {
+              if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
+              runtime.recentExtra = 0;
+              runtime.recentSignature = "";
+              recentNow();
+              focusRecentAction(".rs-recent-more", ".rs-recent-head");
+            });
+            footer.appendChild(collapse);
+          }
+          root.appendChild(footer);
+        }
+
+        /** Keep keyboard focus on the equivalent control after a rebuild. */
+        function focusRecentAction(primary, fallback) {
+          var node = runtime.recentNode;
+          if (node === null || node === undefined || typeof node.querySelector !== "function") return;
+          var target = node.querySelector(primary);
+          if (target === null || target === undefined) target = node.querySelector(fallback);
+          if (target !== null && target !== undefined && typeof target.focus === "function") {
+            try { target.focus(); } catch (error) { /* not focusable */ }
+          }
         }
 
         /** Drop every copy of the section, including orphans from an earlier HMR generation. */
@@ -1063,11 +1115,15 @@
             return 0;
           }
 
-          var items = recentSessions(runtime.sessions, runtime.workspaces, undefined, Date.now());
+          var allItems = recentSessions(runtime.sessions, runtime.workspaces, Infinity);
+          var items = allItems.slice(0, recentVisibleLimit(runtime.recentExtra));
+          var hasMore = allItems.length > items.length;
           var signature = items.map(function (item) {
             return item.id + "\u0001" + item.title;
           }).join("\u0002") + "\u0003" + (runtime.recentCollapsed ? "1" : "0")
-            + "\u0004" + translate("recent.title") + "\u0001" + translate("recent.aria");
+            + "\u0004" + translate("recent.title") + "\u0001" + translate("recent.aria")
+            + "\u0005" + runtime.recentExtra + "\u0006" + (hasMore ? "1" : "0")
+            + "\u0007" + translate("recent.more") + "\u0001" + translate("recent.collapse");
 
           /* Keep exactly one section in the container: adopt this generation's own
              node when it survived, drop every other copy (including sections left
@@ -1105,7 +1161,7 @@
             paintRecentRows();
             return 0;
           }
-          fillRecent(node, items);
+          fillRecent(node, items, hasMore);
           runtime.recentSignature = signature;
           paintRecentRows();
           return 1;
@@ -1338,6 +1394,7 @@
           rowStates: rowStates,
           recentRowStatusKind: recentRowStatusKind,
           recentSessions: recentSessions,
+          recentVisibleLimit: recentVisibleLimit,
           timeText: timeText,
           owningSection: owningSection,
           rowSessionId: rowSessionId,
