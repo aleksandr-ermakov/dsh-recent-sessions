@@ -489,4 +489,18 @@ assert.ok(icon.indexOf("<script") === -1);
 const host = fs.readFileSync(path.join(root, "index.js"), "utf8");
 assert.ok(/export function apply\(\)/.test(host));
 
+/* A view switch may insert a whole subtree; its sections are not separate records. */
+const unrelated = { nodeType: 1, closest: () => null, getAttribute: () => null, querySelector: () => null };
+assert.equal(t.elementInSidebar(unrelated), false, "an unrelated node is not a sidebar mutation");
+const containerWithGroups = {
+  nodeType: 1, closest: () => null, getAttribute: () => null,
+  querySelector: (selector) => selector.indexOf("_groupSection") !== -1 ? {} : null,
+};
+assert.equal(t.elementInSidebar(containerWithGroups), true, "a container holding group sections counts as sidebar content");
+const containerWithHeader = {
+  nodeType: 1, closest: () => null, getAttribute: () => null,
+  querySelector: (selector) => selector.indexOf("workspace:") !== -1 ? {} : null,
+};
+assert.equal(t.elementInSidebar(containerWithHeader), true, "a container holding a workspace header counts as sidebar content");
+
 console.log("dsh-recent-sessions self-check: OK");

@@ -1196,8 +1196,15 @@
           if (element === null || element === undefined || typeof element.closest !== "function") return false;
           try {
             if (element.closest('[class*="' + SECTION_TOKEN + '"]') !== null) return true;
-            var key = element.getAttribute("data-row-key");
-            return typeof key === "string" && key.indexOf(HEADER_PREFIX) === 0;
+            var key = typeof element.getAttribute === "function" ? element.getAttribute("data-row-key") : null;
+            if (typeof key === "string" && key.indexOf(HEADER_PREFIX) === 0) return true;
+            /* A view switch can insert or remove a whole container at once; the
+               MutationObserver then reports only that container, not its sections. */
+            if (typeof element.querySelector === "function"
+              && element.querySelector('[class*="' + SECTION_TOKEN + '"],[data-row-key^="' + HEADER_PREFIX + '"]') !== null) {
+              return true;
+            }
+            return false;
           } catch (error) {
             return false;
           }
@@ -1398,6 +1405,7 @@
           timeText: timeText,
           owningSection: owningSection,
           rowSessionId: rowSessionId,
+          elementInSidebar: elementInSidebar,
           workspaceAncestors: workspaceAncestors,
           ready: ready,
         };
