@@ -4,9 +4,9 @@
 
 ## Окружение
 
-- DSH `0.2.2-rc.5`, десктоп-приложение (Electron + Web GUI), профиль `desktop`.
+- DSH `0.3.0-rc.1`, десктоп-приложение (Electron + Web GUI), профиль `desktop`.
 - Плагин установлен как `link:` из этого репозитория: профиль читает файлы напрямую, клиентская половина подхватывается HMR (при сомнении — **Ctrl+R**).
-- Репозиторий: `C:\Users\<вы>\repo\dsh-recent-sessions`; приватная копия на GitHub — `aleksandr-ermakov/dsh-recent-sessions`.
+- Репозиторий: `C:\Users\<вы>\repo\dsh-recent-sessions`; публичная копия на GitHub — `aleksandr-ermakov/dsh-recent-sessions`.
 
 ## Состав
 
