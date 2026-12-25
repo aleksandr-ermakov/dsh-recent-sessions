@@ -75,6 +75,9 @@
         var PIN_PATH = "M16,9V4h1c0.55,0 1-0.45 1-1s-0.45-1-1-1H7C6.45,2 6,2.45 6,3s0.45,1 1,1h1v5c0,1.66-1.34,3-3,3v2h5.97v7l1,1 1-1v-7H19v-2c-1.66,0-3-1.34-3-3z";
         var PIN_ICON = '<svg class="rs-recent-history rs-pinned-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
         var PIN_SMALL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
+        /* Google Symbols "read_more", mirrored horizontally so the arrow points right. */
+        var READ_MORE_PATH = "M9.08,13H3q-0.42,0-0.71-0.29Q2,12.43 2,12t0.29-0.71T3,11H9.08L6.75,8.65Q6.48,8.38 6.46,7.96T6.75,7.25q0.28-0.28 0.7-0.28t0.7,0.28L12.2,11.3q0.3,0.3 0.3,0.7t-0.3,0.7L8.15,16.75q-0.28,0.27-0.69,0.29T6.75,16.75q-0.27-0.27-0.27-0.7t0.27-0.7L9.08,13ZM14,17q-0.42,0-0.71-0.29Q13,16.43 13,16t0.29-0.71T14,15h7q0.43,0 0.71,0.29T22,16t-0.29,0.71T21,17H14Zm0-8q-0.42,0-0.71-0.29T13,8q0-0.43 0.29-0.71T14,7h7q0.43,0 0.71,0.29T22,8q0,0.42-0.29,0.71T21,9H14Zm3,4q-0.43,0-0.71-0.29Q16,12.43 16,12t0.29-0.71T17,11h4q0.43,0 0.71,0.29T22,12t-0.29,0.71T21,13H17Z";
+        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="' + READ_MORE_PATH + '"/></svg>';
         var PINNED_COLLAPSED_KEY = "dsh.recent-sessions.pinnedCollapsed.v1";
         var PINNED_ORDER_KEY = "dsh.recent-sessions.pinnedOrder.v1";
         var PINNED_WORKSPACES_KEY = "dsh.recent-sessions.pinnedWorkspaces.v1";
@@ -1150,7 +1153,7 @@
           show.className = "rs-recent-show";
           show.setAttribute("aria-label", revealLabel);
           show.setAttribute("title", revealLabel);
-          show.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3v10M3 6.5h4M3 11h4M9 4.5h4M9 11h4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+          show.innerHTML = REVEAL_ICON;
           show.addEventListener("click", function (event) {
             if (event !== undefined && typeof event.preventDefault === "function") event.preventDefault();
             if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();

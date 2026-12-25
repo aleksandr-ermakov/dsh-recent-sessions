@@ -474,6 +474,9 @@ assert.ok(code.indexOf(".rs-recent-head:hover .rs-recent-history{display:none}")
 assert.ok(code.indexOf(".rs-recent-head:hover .rs-recent-chevron{display:inline-flex}") !== -1, "hover reveals the expand triangle");
 assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
 assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
+assert.ok(code.indexOf("M9.08,13H3") !== -1, "the reveal action uses the Google Symbols read_more path");
+assert.ok(code.indexOf("translate(24 0) scale(-1 1)") !== -1, "the read_more reveal icon is mirrored horizontally");
+assert.ok(code.indexOf("M3 3v10") === -1, "the old hand-drawn reveal glyph is gone");
 assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands the owning group before scrolling");
 assert.ok(code.indexOf("workspaceAncestors") !== -1, "nested groups are expanded through the path chain");
 assert.ok(code.indexOf("rs-reveal-flash") !== -1, "the revealed host row is flashed");
