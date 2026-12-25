@@ -294,15 +294,17 @@ const pickerItems = [
   { workspaceId: "childB", path: "C:\\work\\b\\child" },
 ];
 assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, ["childA"], { manual: true })],
-  ["rootA", "rootB", "childA", "childB"], "roots lead the picker; a pinned nested workspace stays after roots");
+  ["childA", "rootA", "rootB", "childB"], "a pinned nested workspace leads the pinned-nested tier; unpinned workspaces keep the default order");
 assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, ["rootB"], { manual: true })],
-  ["rootB", "rootA", "childB", "childA"], "a pinned root leads the roots; nested workspaces follow their parents' display order");
+  ["rootB", "rootA", "childA", "childB"], "pinned root first, then all unpinned in default order");
 assert.deepEqual([...t.workspacePickerOrders(pickerItems, ["rootB", "rootA", "childA", "childB"])],
   ["1", "2", "0", "3"], "picker flex orders follow the computed display order");
-assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, [], {
+assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, ["childB"], {
   manual: false,
   ranks: new Map([["rootA", 100], ["rootB", 500], ["childA", 300], ["childB", 900]]),
-})], ["rootB", "rootA", "childB", "childA"], "recency orders roots and nested workspaces by display grouping");
+})], ["childB", "rootA", "childA", "rootB"], "pinned nested workspaces sit after pinned roots but before every unpinned workspace");
+assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, ["childA", "rootB"], { manual: true })],
+  ["rootB", "childA", "rootA", "childB"], "pinned roots, then pinned nested, then unpinned default");
 
 /* The pinned panel takes every pinned Session, in saved/new-pin order. */
 const pinnedFixture = {

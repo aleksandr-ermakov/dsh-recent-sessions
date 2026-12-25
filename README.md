@@ -29,7 +29,7 @@
 - В заголовке рабочего пространства (при наведении) появляется кнопка закрепления; у закрепленного пространства вне наведения видна метка-булавка, а при наведении она скрывается, чтобы не дублировать кнопку открепления.
 - Закрепленные пространства отображаются **после «Недавних» и их разделительной линии**, но первыми среди рабочих пространств (если в списке отображаются пространства).
 - Закрепленное пространство, вложенное в другое пространство, поднимается **только среди соседей внутри родителя** и не переносится на верхний уровень.
-- В меню выбора пространства при начале новой сессии сначала идут **корневые** рабочие пространства в том же порядке, как в сайдбаре, затем вложенные (также в порядке отображения). Закрепленное пространство идёт первым только среди соседей своего уровня; закрепленное вложенное пространство не поднимается выше корневых.
+- В меню выбора пространства при начале новой сессии порядок такой: сначала **закрепленные корневые** пространства, затем **закрепленные вложенные** (в порядке отображения), затем все **незакрепленные** пространства в порядке по умолчанию. Закрепленное вложенное пространство идёт после закрепленных корневых, но раньше любых незакрепленных.
 - Состояние закрепления хранится в `localStorage`.
 
 ### 4. Сортировка групп по новизне
@@ -111,4 +111,4 @@ node test/selfcheck.cjs
 
 ## English summary
 
-Sidebar plugin for DeepSeek Harness: a collapsible **Recent** group (five newest sessions by default, with "Show more sessions" adding five at a time and "Collapse" returning to five), a collapsible **Pinned** group with all pinned sessions and drag-and-drop ordering, pinned workspaces placed after Recent and its separator but first among the workspace groups, a workspace picker ordered with root workspaces first in display order and nested ones afterwards (pinned first within their own level), workspace groups ordered by their newest session only while the view is sorted by last update, and session titles coloured by state (running with the chat's deep-diving shimmer, finished-unread, waiting). Rows in Recent copy the host row styling; manual view order is left untouched.
+Sidebar plugin for DeepSeek Harness: a collapsible **Recent** group (five newest sessions by default, with "Show more sessions" adding five at a time and "Collapse" returning to five), a collapsible **Pinned** group with all pinned sessions and drag-and-drop ordering, pinned workspaces placed after Recent and its separator but first among the workspace groups, a workspace picker ordered with pinned root workspaces first, pinned nested workspaces next, then all unpinned workspaces in the default order, workspace groups ordered by their newest session only while the view is sorted by last update, and session titles coloured by state (running with the chat's deep-diving shimmer, finished-unread, waiting). Rows in Recent copy the host row styling; manual view order is left untouched.

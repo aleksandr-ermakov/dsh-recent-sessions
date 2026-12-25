@@ -846,10 +846,9 @@
         }
 
         /**
-         * Workspace-picker order: all root workspaces first (the sidebar display
-         * order), then nested workspaces in display order. Pinned workspaces only
-         * lead inside their own sibling set, so a pinned nested workspace never
-         * jumps above a root workspace.
+         * Workspace-picker order: pinned root workspaces, then pinned nested
+         * workspaces (both in sidebar display order), then every unpinned
+         * workspace in the host's default order.
          */
         function orderedWorkspacePickerIds(items, pinnedIds, options) {
           var list = Array.isArray(items) ? items : [];
@@ -892,16 +891,28 @@
             }));
           });
           var roots = sorted.get("") || [];
-          var nested = [];
+          var rootSet = new Set(roots);
+          var displayOrder = roots.slice();
           var collect = function (parentId) {
             var ids = sorted.get(parentId) || [];
             for (var n = 0; n < ids.length; n += 1) {
-              nested.push(ids[n]);
+              displayOrder.push(ids[n]);
               collect(ids[n]);
             }
           };
           for (var r = 0; r < roots.length; r += 1) collect(roots[r]);
-          return roots.concat(nested);
+          var pinnedSet = new Set(pinned);
+          var pinnedRoots = displayOrder.filter(function (id) {
+            return pinnedSet.has(id) && rootSet.has(id);
+          });
+          var pinnedNested = displayOrder.filter(function (id) {
+            return pinnedSet.has(id) && !rootSet.has(id);
+          });
+          var unpinned = [];
+          for (var u = 0; u < list.length; u += 1) {
+            if (!pinnedSet.has(list[u].workspaceId)) unpinned.push(list[u].workspaceId);
+          }
+          return pinnedRoots.concat(pinnedNested, unpinned);
         }
 
         /** Inline flex orders that make the picker follow `orderedIds`. */
