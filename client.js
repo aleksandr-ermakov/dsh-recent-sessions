@@ -77,7 +77,7 @@
         var PIN_SMALL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
         /* Crisp 16px read_more-style action: 1px lines with butt caps, on the
            half-pixel grid so the three bars stay sharp (no rounded, thick glyph). */
-        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M2 4.5H7M2 8.5H7M2 12.5H7"/><path vector-effect="non-scaling-stroke" d="M14 8.5H9.5M12.5 5.5L9.5 8.5L12.5 11.5"/></svg>';
+        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M2 4.5H8M2 8.5H7M2 12.5H8"/><path vector-effect="non-scaling-stroke" d="M14 8.5H9.5M12.5 5.5L9.5 8.5L12.5 11.5"/></svg>';
         var PINNED_COLLAPSED_KEY = "dsh.recent-sessions.pinnedCollapsed.v1";
         var PINNED_ORDER_KEY = "dsh.recent-sessions.pinnedOrder.v1";
         var PINNED_WORKSPACES_KEY = "dsh.recent-sessions.pinnedWorkspaces.v1";

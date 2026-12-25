@@ -476,7 +476,7 @@ assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are 
 assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
 assert.ok(code.indexOf('width="16" height="16" viewBox="0 0 16 16"') !== -1, "the reveal icon uses the host 16px grid");
 assert.ok(code.indexOf('stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter"') !== -1, "the reveal icon has crisp 1px unrounded lines");
-assert.ok(code.indexOf('d="M2 4.5H7M2 8.5H7M2 12.5H7"') !== -1, "the three read_more bars sit on half-pixel rows");
+assert.ok(code.indexOf('d="M2 4.5H8M2 8.5H7M2 12.5H8"') !== -1, "the top and bottom bars extend further right than the middle one");
 assert.ok(code.indexOf('d="M14 8.5H9.5M12.5 5.5L9.5 8.5L12.5 11.5"') !== -1, "the mirrored arrow points left");
 assert.ok(code.indexOf("shape-rendering=\"crispEdges\"") === -1, "the reveal icon uses smooth vector strokes, not crispEdges");
 assert.ok(code.indexOf("M8.13,10.75H2.75") === -1, "the thick Google Symbols filled glyph is gone");
