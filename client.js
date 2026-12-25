@@ -75,10 +75,9 @@
         var PIN_PATH = "M16,9V4h1c0.55,0 1-0.45 1-1s-0.45-1-1-1H7C6.45,2 6,2.45 6,3s0.45,1 1,1h1v5c0,1.66-1.34,3-3,3v2h5.97v7l1,1 1-1v-7H19v-2c-1.66,0-3-1.34-3-3z";
         var PIN_ICON = '<svg class="rs-recent-history rs-pinned-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
         var PIN_SMALL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
-        /* Google Symbols "read_more" (20px, viewBox 0 0 20 20),
-           mirrored horizontally so the arrow points left. */
-        var READ_MORE_PATH = "M8.13,10.75H2.75q-0.32,0-0.53-0.21T2,10T2.22,9.47T2.75,9.25H8.13L6.46,7.58Q6.23,7.35 6.24,7.05T6.48,6.52T7.01,6.29T7.54,6.52l2.94,2.96Q10.71,9.7 10.71,10t-0.23,0.52L7.52,13.48Q7.29,13.71 7,13.7T6.48,13.46T6.25,12.93T6.48,12.4l1.65-1.65ZM11.75,15q-0.32,0-0.53-0.21T11,14.25t0.22-0.54t0.53-0.22h5.5q0.32,0 0.53,0.21T18,14.25t-0.22,0.54T17.25,15h-5.5Zm0-8.5q-0.32,0-0.53-0.21T11,5.75t0.22-0.54T11.75,5h5.5q0.32,0 0.53,0.21T18,5.75T17.78,6.28T17.25,6.5h-5.5Zm2,4.25q-0.32,0-0.53-0.21T13,10t0.22-0.54t0.53-0.22h3.5q0.32,0 0.53,0.21T18,10t-0.22,0.54t-0.53,0.22h-3.5Z";
-        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" transform="translate(20 0) scale(-1 1)" d="' + READ_MORE_PATH + '"/></svg>';
+        /* Crisp 16px read_more-style action: 1px lines with butt caps, on the
+           half-pixel grid so the three bars stay sharp (no rounded, thick glyph). */
+        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M2 4.5H7M2 8.5H7M2 12.5H7"/><path vector-effect="non-scaling-stroke" d="M14 8.5H9.5M12.5 5.5L9.5 8.5L12.5 11.5"/></svg>';
         var PINNED_COLLAPSED_KEY = "dsh.recent-sessions.pinnedCollapsed.v1";
         var PINNED_ORDER_KEY = "dsh.recent-sessions.pinnedOrder.v1";
         var PINNED_WORKSPACES_KEY = "dsh.recent-sessions.pinnedWorkspaces.v1";

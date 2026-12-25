@@ -474,10 +474,12 @@ assert.ok(code.indexOf(".rs-recent-head:hover .rs-recent-history{display:none}")
 assert.ok(code.indexOf(".rs-recent-head:hover .rs-recent-chevron{display:inline-flex}") !== -1, "hover reveals the expand triangle");
 assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are never hidden by the recent group");
 assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
-assert.ok(code.indexOf("M8.13,10.75H2.75") !== -1, "the reveal action uses the 20px Google Symbols read_more path");
-assert.ok(code.indexOf("transform=\"translate(20 0) scale(-1 1)\"") !== -1, "the 20px read_more reveal icon is mirrored around its viewBox");
-assert.ok(code.indexOf('width="20" height="20" viewBox="0 0 20 20"') !== -1, "the reveal icon fills the 20px button grid");
-assert.ok(code.indexOf("shape-rendering=\"crispEdges\"") === -1, "the 20px icon keeps its native rounded antialiasing");
+assert.ok(code.indexOf('width="16" height="16" viewBox="0 0 16 16"') !== -1, "the reveal icon uses the host 16px grid");
+assert.ok(code.indexOf('stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter"') !== -1, "the reveal icon has crisp 1px unrounded lines");
+assert.ok(code.indexOf('d="M2 4.5H7M2 8.5H7M2 12.5H7"') !== -1, "the three read_more bars sit on half-pixel rows");
+assert.ok(code.indexOf('d="M14 8.5H9.5M12.5 5.5L9.5 8.5L12.5 11.5"') !== -1, "the mirrored arrow points left");
+assert.ok(code.indexOf("shape-rendering=\"crispEdges\"") === -1, "the reveal icon uses smooth vector strokes, not crispEdges");
+assert.ok(code.indexOf("M8.13,10.75H2.75") === -1, "the thick Google Symbols filled glyph is gone");
 assert.ok(code.indexOf("M3 3v10") === -1, "the old hand-drawn reveal glyph is gone");
 assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands the owning group before scrolling");
 assert.ok(code.indexOf("workspaceAncestors") !== -1, "nested groups are expanded through the path chain");
