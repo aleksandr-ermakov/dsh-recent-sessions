@@ -62,6 +62,14 @@
         /* The Recent group starts with this many rows; "show more" adds one batch
            at a time and "collapse" returns to this size. */
         var RECENT_PAGE = 5;
+        var PINNED_GROUP_ORDER_BASE = -9000;
+        /* Material "push_pin" glyph for the pinned panel and workspace controls. */
+        var PIN_PATH = "M16,9V4h1c0.55,0 1-0.45 1-1s-0.45-1-1-1H7C6.45,2 6,2.45 6,3s0.45,1 1,1h1v5c0,1.66-1.34,3-3,3v2h5.97v7l1,1 1-1v-7H19v-2c-1.66,0-3-1.34-3-3z";
+        var PIN_ICON = '<svg class="rs-recent-history rs-pinned-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
+        var PIN_SMALL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
+        var PINNED_COLLAPSED_KEY = "dsh.recent-sessions.pinnedCollapsed.v1";
+        var PINNED_ORDER_KEY = "dsh.recent-sessions.pinnedOrder.v1";
+        var PINNED_WORKSPACES_KEY = "dsh.recent-sessions.pinnedWorkspaces.v1";
         /* Material "history" glyph, supplied as an SVG and colored via currentColor. */
         var HISTORY_ICON = '<svg class="rs-recent-history" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12,22q-3.55,0-6.26-2.18T2.25,14.27q-0.1-0.42 0.15-0.76t0.67-0.39t0.75,0.2T4.28,14q0.67,2.63 2.81,4.31T12,20q3.35,0 5.68-2.32T20,12T17.68,6.32T12,4Q9.85,4 8.01,5.06T5.1,8H7Q7.43,8 7.71,8.29T8,9Q8,9.42 7.71,9.71T7,10H3.6Q3.05,10 2.73,9.56T2.58,8.63Q3.63,5.68 6.2,3.84T12,2q2.08,0 3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Zm1-10.4l2.5,2.5q0.28,0.28 0.28,0.7q0,0.43-0.28,0.7t-0.7,0.28T14.1,15.5l-2.8-2.8q-0.15-0.15-0.22-0.34T11,11.98V8q0-0.43 0.29-0.71T12,7t0.71,0.29T13,8v3.6Z"/></svg>';
         var TRIANGLE_ICON = '<svg class="rs-recent-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.5 9 6 4 9.5Z" fill="currentColor"/></svg>';
@@ -89,6 +97,12 @@
           "recent.reveal": "Show in tree",
           "recent.more": "Show more sessions",
           "recent.collapse": "Collapse",
+          "pinned.title": "Pinned",
+          "pinned.aria": "Pinned sessions",
+          "pinned.pinWorkspace": "Pin workspace",
+          "pinned.unpinWorkspace": "Unpin workspace",
+          "pinned.workspaceIndicator": "Pinned workspace",
+          "pinned.blankTitle": "New session",
           "recent.manual.badge": "Manual",
           "recent.manual.hint": "Group sorting is off: the view order is set to Manual",
         };
@@ -102,6 +116,12 @@
           "recent.reveal": "Показать в дереве",
           "recent.more": "Показать больше сеансов",
           "recent.collapse": "Свернуть",
+          "pinned.title": "Закрепленные",
+          "pinned.aria": "Закрепленные сессии",
+          "pinned.pinWorkspace": "Закрепить пространство",
+          "pinned.unpinWorkspace": "Открепить пространство",
+          "pinned.workspaceIndicator": "Закрепленное пространство",
+          "pinned.blankTitle": "Новая сессия",
           "recent.manual.badge": "Вручную",
           "recent.manual.hint": "Сортировка групп выключена: в настройках вида выбран режим «Вручную»",
         };
@@ -122,6 +142,16 @@
           '[' + STATE_ATTR + '="waiting"] [class*="_title"],.rs-recent-row[' + STATE_ATTR + '="waiting"] .rs-recent-title{color:var(--dsw-alias-state-warn-label,#d99a2b)}',
           /* Virtual "Recent" group: plugin-owned markup that imitates one host group. */
           ".rs-recent{order:-1;flex:0 0 auto;display:flex;flex-direction:column;padding:2px 0 6px;margin:0 0 4px;border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.1))}",
+          ".rs-pinned{order:-10000}",
+          ".rs-pinned-row[data-dragging='true']{opacity:.5}",
+          ".rs-pinned-row[data-drop='before']{box-shadow:inset 0 2px 0 var(--dsw-alias-brand-primary,#4f9df7)}",
+          ".rs-pinned-row[data-drop='after']{box-shadow:inset 0 -2px 0 var(--dsw-alias-brand-primary,#4f9df7)}",
+          /* Workspace pin control and its resting indicator in the host header. */
+          ".rs-workspace-pin{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0;padding:0;border:none;border-radius:4px;background:transparent;color:var(--dsw-alias-label-tertiary,#8a8f98);cursor:pointer}",
+          ".rs-workspace-pin:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8e8e8)}",
+          ".rs-workspace-pin:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
+          ".rs-workspace-pin[data-pinned='true']{color:var(--dsw-alias-label-secondary,#cfd3d8)}",
+          ".rs-workspace-pin-indicator{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin:0 2px 0 0;color:var(--dsw-alias-label-tertiary,#8a8f98);pointer-events:none}",
           ".rs-recent-head{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;height:28px;margin:0;padding:0 10px 0 8px;border:none;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary,#cfd3d8);font:inherit;font-size:12px;line-height:1.2;text-align:left;cursor:pointer}",
           ".rs-recent-head:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06))}",
           ".rs-recent-head:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
@@ -200,9 +230,19 @@
           recentSignature: "",
           recentCollapsed: false,
           recentExtra: 0,
+          pinnedNode: null,
+          pinnedSignature: "",
+          pinnedCollapsed: false,
+          pinnedOrder: [],
+          pinnedWorkspaces: [],
+          pinnedIds: [],
+          pinnedDragId: null,
           viewManual: false,
         };
         runtime.recentCollapsed = readCollapsed();
+        runtime.pinnedCollapsed = readPinnedCollapsed();
+        runtime.pinnedOrder = readStringArray(PINNED_ORDER_KEY);
+        runtime.pinnedWorkspaces = readStringArray(PINNED_WORKSPACES_KEY);
 
         /* --------------------------- DOM helpers --------------------------- */
 
@@ -360,10 +400,14 @@
         }
 
         /**
-         * Apply freshness order to every sibling set of workspace groups.
-         * Only changed values are written, so a repeated pass is invisible.
+         * Apply freshness order to every sibling set of workspace groups, with
+         * pinned Workspaces lifted above their siblings. Only changed values are
+         * written, so a repeated pass is invisible.
          */
-        function applyGroupOrder(groups, ranks) {
+        function applyGroupOrder(groups, ranks, pinnedIds) {
+          var pinned = Array.isArray(pinnedIds) ? pinnedIds : [];
+          var pinnedIndex = new Map();
+          pinned.forEach(function (id, index) { pinnedIndex.set(id, index); });
           var siblings = new Map();
           groups.forEach(function (group) {
             var parent = group.section.parentElement;
@@ -377,7 +421,11 @@
           });
           var writes = 0;
           siblings.forEach(function (bucket, parent) {
-            if (bucket.length < 2) return;
+            var hasPinned = false;
+            for (var p = 0; p < bucket.length; p += 1) {
+              if (pinnedIndex.has(bucket[p].id)) { hasPinned = true; break; }
+            }
+            if (bucket.length < 2 && !hasPinned) return;
             if (parent.getAttribute(ROOT_ATTR) !== "true") {
               parent.setAttribute(ROOT_ATTR, "true");
               writes += 1;
@@ -386,6 +434,13 @@
               var leftLoose = left.id === "";
               var rightLoose = right.id === "";
               if (leftLoose !== rightLoose) return leftLoose ? 1 : -1;
+              var leftPinned = pinnedIndex.has(left.id) ? pinnedIndex.get(left.id) : -1;
+              var rightPinned = pinnedIndex.has(right.id) ? pinnedIndex.get(right.id) : -1;
+              if (leftPinned !== rightPinned) {
+                if (leftPinned === -1) return 1;
+                if (rightPinned === -1) return -1;
+                return leftPinned - rightPinned;
+              }
               var leftBusy = numericAttribute(left.section, BUSY_RANK_ATTR);
               var rightBusy = numericAttribute(right.section, BUSY_RANK_ATTR);
               if (leftBusy !== rightBusy) return rightBusy - leftBusy;
@@ -393,9 +448,11 @@
               var rightRank = rightLoose ? -1 : (ranks.get(right.id) || 0);
               return rightRank - leftRank;
             });
+            var unpinned = 0;
             for (var k = 0; k < ordered.length; k += 1) {
               var section = ordered[k].section;
-              var wanted = String(k);
+              var pinnedAt = pinnedIndex.has(ordered[k].id) ? pinnedIndex.get(ordered[k].id) : -1;
+              var wanted = pinnedAt === -1 ? String(unpinned++) : String(PINNED_GROUP_ORDER_BASE + pinnedAt);
               if (section.style.order !== wanted) {
                 section.style.order = wanted;
                 writes += 1;
@@ -403,6 +460,34 @@
               if (section.getAttribute(RANK_ATTR) !== wanted) section.setAttribute(RANK_ATTR, wanted);
             }
           });
+          return writes;
+        }
+
+        /**
+         * Manual view order: the host owns the relative order, so only pinned
+         * Workspaces get a flex order (above the Recent panel and their siblings).
+         */
+        function applyPinnedWorkspaceOrder(groups, pinnedIds) {
+          var pinned = Array.isArray(pinnedIds) ? pinnedIds : [];
+          if (pinned.length === 0) return 0;
+          var writes = 0;
+          for (var i = 0; i < groups.length; i += 1) {
+            var group = groups[i];
+            var index = pinned.indexOf(group.id);
+            if (index === -1) continue;
+            var parent = group.section.parentElement;
+            if (parent === null || parent === undefined) continue;
+            if (parent.getAttribute(ROOT_ATTR) !== "true") {
+              parent.setAttribute(ROOT_ATTR, "true");
+              writes += 1;
+            }
+            var wanted = String(PINNED_GROUP_ORDER_BASE + index);
+            if (group.section.style.order !== wanted) {
+              group.section.style.order = wanted;
+              writes += 1;
+            }
+            if (group.section.getAttribute(RANK_ATTR) !== wanted) group.section.setAttribute(RANK_ATTR, wanted);
+          }
           return writes;
         }
 
@@ -539,18 +624,23 @@
           if (disposed) return 0;
           var groups = renderedGroups();
           runtime.viewManual = viewOrderIsManual();
+          var pinned = runtime.pinnedWorkspaces;
           var writes = 0;
           if (groups.length > 0) {
             if (runtime.viewManual) {
               writes = clearOrder(groups);
+              writes += applyPinnedWorkspaceOrder(groups, pinned);
             } else {
               var ranks = ranksNow(groupsAreNested(groups));
-              if (ranks !== null) writes = applyGroupOrder(groups, ranks);
+              if (ranks !== null) writes = applyGroupOrder(groups, ranks, pinned);
             }
           }
-          /* The virtual group follows the same pass: present exactly where groups are. */
+          /* The virtual groups follow the same pass: present exactly where groups are. */
           recentNow();
           paintRecentManual();
+          pinnedNow();
+          decorateWorkspaceHeaders();
+          decorateWorkspacePicker();
           return writes;
         }
 
@@ -577,10 +667,14 @@
             writes += writeRowState(row, wanted);
           }
           paintRecentRows();
+          paintPinnedRows();
           /* A fork/reveal can drop the injected section while the chat keeps
              changing; recover it on the colour pass instead of waiting for a
              sidebar mutation that may never come. */
           ensureRecent();
+          ensurePinned();
+          decorateWorkspaceHeaders();
+          decorateWorkspacePicker();
           return writes;
         }
 
@@ -621,6 +715,34 @@
 
         function writeCollapsed(value) {
           try { window.localStorage.setItem(RECENT_COLLAPSED_KEY, value ? "1" : "0"); } catch (error) { /* memory only */ }
+        }
+
+        function readPinnedCollapsed() {
+          try { return window.localStorage.getItem(PINNED_COLLAPSED_KEY) === "1"; } catch (error) { return false; }
+        }
+
+        function writePinnedCollapsed(value) {
+          try { window.localStorage.setItem(PINNED_COLLAPSED_KEY, value ? "1" : "0"); } catch (error) { /* memory only */ }
+        }
+
+        function readStringArray(key) {
+          try {
+            var raw = window.localStorage.getItem(key);
+            if (typeof raw !== "string" || raw === "") return [];
+            var parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            var out = [];
+            for (var i = 0; i < parsed.length; i += 1) {
+              if (typeof parsed[i] === "string" && parsed[i] !== "" && out.indexOf(parsed[i]) === -1) out.push(parsed[i]);
+            }
+            return out;
+          } catch (error) {
+            return [];
+          }
+        }
+
+        function writeStringArray(key, value) {
+          try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* memory only */ }
         }
 
         function sessionTitle(session, id) {
@@ -664,6 +786,59 @@
         function recentVisibleLimit(extra) {
           var batches = typeof extra === "number" && extra > 0 ? Math.floor(extra) : 0;
           return RECENT_PAGE * (1 + batches);
+        }
+
+        /** Effective manual order of the pinned Sessions: saved order, new pins first. */
+        function orderPinnedIds(ids, saved) {
+          var pinned = Array.isArray(ids) ? ids : [];
+          var set = new Set(pinned);
+          var out = [];
+          var seen = new Set();
+          if (Array.isArray(saved)) {
+            for (var i = 0; i < saved.length; i += 1) {
+              var savedId = saved[i];
+              if (set.has(savedId) && !seen.has(savedId)) {
+                seen.add(savedId);
+                out.push(savedId);
+              }
+            }
+          }
+          var fresh = [];
+          for (var j = 0; j < pinned.length; j += 1) {
+            if (!seen.has(pinned[j])) {
+              seen.add(pinned[j]);
+              fresh.push(pinned[j]);
+            }
+          }
+          return fresh.concat(out);
+        }
+
+        /** Move one id before/after another; unknown targets append the id. */
+        function movePinnedId(ids, dragId, targetId, after) {
+          var out = Array.isArray(ids) ? ids.slice() : [];
+          if (dragId === targetId) return out;
+          var from = out.indexOf(dragId);
+          if (from === -1) return out;
+          out.splice(from, 1);
+          var to = out.indexOf(targetId);
+          if (to === -1) {
+            out.push(dragId);
+            return out;
+          }
+          if (after) to += 1;
+          out.splice(to, 0, dragId);
+          return out;
+        }
+
+        /** Inline flex orders that lift pinned Workspaces inside a picker menu. */
+        function workspacePickerOrders(items, pinnedIds) {
+          var pinned = Array.isArray(pinnedIds) ? pinnedIds : [];
+          var out = [];
+          for (var i = 0; i < items.length; i += 1) {
+            var index = pinned.indexOf(items[i].workspaceId);
+            out.push(index === -1 ? "" : String(PINNED_GROUP_ORDER_BASE + index));
+          }
+          return out;
         }
 
         /** Compact age, localized through the same host namespace as the title. */
@@ -1047,9 +1222,8 @@
           return 1;
         }
 
-        /** Repaint state colours, ages and the current-session fill (no rebuild). */
-        function paintRecentRows() {
-          var node = runtime.recentNode;
+        /** Repaint state colours, ages and the current-session fill of a row list. */
+        function paintRecentRowsIn(node) {
           if (node === null || node === undefined || node.isConnected !== true) return 0;
           if (!ready(runtime.sessions)) return 0;
           var states = rowStates(runtime.sessions, runtime.statuses);
@@ -1083,8 +1257,20 @@
             }
             writes += paintRecentRowStatus(row, recentRowStatusKind(wanted));
           }
+          return writes;
+        }
+
+        /** Repaint the Recent section including its manual-order badge. */
+        function paintRecentRows() {
+          var writes = paintRecentRowsIn(runtime.recentNode);
+          if (writes === 0 && (runtime.recentNode === null || runtime.recentNode === undefined)) return 0;
           writes += paintRecentManual();
           return writes;
+        }
+
+        /** Repaint the Pinned section without rebuilding it. */
+        function paintPinnedRows() {
+          return paintRecentRowsIn(runtime.pinnedNode);
         }
 
         /** Recreate the section when a host re-render dropped it; leave a live one alone. */
@@ -1109,6 +1295,7 @@
           if (entries.length === 0) { removeRecent(); return 0; }
           var container = topLevelContainer(entries);
           if (container === null) { removeRecent(); return 0; }
+          if (container.getAttribute(ROOT_ATTR) !== "true") container.setAttribute(ROOT_ATTR, "true");
           if (!ready(runtime.sessions) || !ready(runtime.workspaces)) {
             /* Opening a fork briefly reports loading; keep the section and let a
                later pass repaint it rather than dropping it for that moment. */
@@ -1154,7 +1341,6 @@
             container.insertBefore(node, container.firstElementChild);
           }
           runtime.recentNode = node;
-          if (container.firstElementChild !== node) container.insertBefore(node, container.firstElementChild);
 
           if (signature === runtime.recentSignature && typeof node.querySelector === "function"
             && node.querySelector("[data-rs-recent-row]") !== null) {
@@ -1165,6 +1351,414 @@
           runtime.recentSignature = signature;
           paintRecentRows();
           return 1;
+        }
+
+        /* ---------------------------- pinned group ------------------------- */
+
+        function pinnedItems(sessions, workspaces, order) {
+          var ids = orderPinnedIds(
+            workspaces !== null && workspaces !== undefined && Array.isArray(workspaces.pinnedSessionIds)
+              ? workspaces.pinnedSessionIds : [],
+            order);
+          var byId = (sessions !== null && sessions !== undefined && sessions.byId) || {};
+          var out = [];
+          var visible = [];
+          for (var i = 0; i < ids.length; i += 1) {
+            var session = byId[ids[i]];
+            if (session === null || session === undefined) continue;
+            visible.push(ids[i]);
+            var title = sessionTitle(session, ids[i]);
+            if (session.blank === true && (typeof session.title !== "string" || session.title.trim() === "")) {
+              title = translate("pinned.blankTitle");
+            }
+            out.push({
+              id: ids[i],
+              title: title,
+              updatedAt: typeof session.updatedAt === "number" ? session.updatedAt : 0,
+            });
+          }
+          runtime.pinnedIds = visible;
+          return out;
+        }
+
+        function existingPinnedNodes() {
+          var out = [];
+          if (typeof document === "undefined") return out;
+          try {
+            var found = document.querySelectorAll('[data-rs-pinned="true"]');
+            for (var i = 0; i < found.length; i += 1) out.push(found[i]);
+          } catch (error) { /* nothing to deduplicate */ }
+          return out;
+        }
+
+        function createPinnedRoot() {
+          var root = document.createElement("div");
+          root.className = "rs-recent rs-pinned";
+          root.setAttribute("data-rs-pinned", "true");
+          root.setAttribute(OWNER_ATTR, OWNER_TOKEN);
+          root.setAttribute("role", "group");
+          return root;
+        }
+
+        function removePinned() {
+          runtime.pinnedNode = null;
+          runtime.pinnedSignature = "";
+          var nodes = existingPinnedNodes();
+          for (var i = 0; i < nodes.length; i += 1) {
+            try {
+              if (typeof nodes[i].remove === "function") nodes[i].remove();
+            } catch (error) { /* already detached */ }
+          }
+        }
+
+        function clearPinnedDragState() {
+          runtime.pinnedDragId = null;
+          var node = runtime.pinnedNode;
+          if (node === null || node === undefined || typeof node.querySelectorAll !== "function") return;
+          var rows = node.querySelectorAll("[data-rs-pinned-row]");
+          for (var i = 0; i < rows.length; i += 1) {
+            rows[i].removeAttribute("data-dragging");
+            rows[i].removeAttribute("data-drop");
+          }
+        }
+
+        function reorderPinned(dragId, targetId, after) {
+          if (typeof dragId !== "string" || typeof targetId !== "string" || dragId === targetId) return;
+          var next = movePinnedId(runtime.pinnedIds, dragId, targetId, after);
+          runtime.pinnedIds = next;
+          runtime.pinnedOrder = next;
+          writeStringArray(PINNED_ORDER_KEY, next);
+          runtime.pinnedSignature = "";
+          pinnedNow();
+          var node = runtime.pinnedNode;
+          if (node === null || node === undefined || typeof node.querySelector !== "function") return;
+          var row = null;
+          try { row = node.querySelector('[data-rs-pinned-row="' + dragId + '"]'); } catch (error) { row = null; }
+          if (row !== null && row !== undefined && typeof row.focus === "function") {
+            try { row.focus(); } catch (error) { /* not focusable */ }
+          }
+        }
+
+        function pinnedRow(item, now) {
+          var row = recentRow(item, now);
+          row.className = "rs-recent-row rs-pinned-row";
+          row.setAttribute("data-rs-pinned-row", item.id);
+          row.setAttribute("draggable", "true");
+          row.addEventListener("dragstart", function (event) {
+            runtime.pinnedDragId = item.id;
+            row.setAttribute("data-dragging", "true");
+            if (event !== undefined && event.dataTransfer) {
+              event.dataTransfer.effectAllowed = "move";
+              try { event.dataTransfer.setData("text/plain", item.id); } catch (error) { /* ignore */ }
+            }
+          });
+          row.addEventListener("dragend", function () { clearPinnedDragState(); });
+          row.addEventListener("dragover", function (event) {
+            if (runtime.pinnedDragId === null || runtime.pinnedDragId === item.id) return;
+            if (event !== undefined && typeof event.preventDefault === "function") event.preventDefault();
+            if (event !== undefined && event.dataTransfer) event.dataTransfer.dropEffect = "move";
+            var after = false;
+            if (event !== undefined && typeof row.getBoundingClientRect === "function") {
+              var rect = row.getBoundingClientRect();
+              after = event.clientY > rect.top + rect.height / 2;
+            }
+            row.setAttribute("data-drop", after ? "after" : "before");
+          });
+          row.addEventListener("dragleave", function () { row.removeAttribute("data-drop"); });
+          row.addEventListener("drop", function (event) {
+            var dragId = runtime.pinnedDragId;
+            if (dragId === null || dragId === item.id) { clearPinnedDragState(); return; }
+            if (event !== undefined && typeof event.preventDefault === "function") event.preventDefault();
+            if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
+            var after = false;
+            if (event !== undefined && typeof row.getBoundingClientRect === "function") {
+              var rect = row.getBoundingClientRect();
+              after = event.clientY > rect.top + rect.height / 2;
+            }
+            clearPinnedDragState();
+            reorderPinned(dragId, item.id, after);
+          });
+          return row;
+        }
+
+        function fillPinned(root, items) {
+          while (root.firstChild !== null && root.firstChild !== undefined) root.removeChild(root.firstChild);
+          root.setAttribute("aria-label", translate("pinned.aria"));
+          if (runtime.pinnedCollapsed) root.setAttribute("data-collapsed", "true");
+          else root.removeAttribute("data-collapsed");
+
+          var head = document.createElement("button");
+          head.type = "button";
+          head.className = "rs-recent-head rs-pinned-head";
+          head.setAttribute("aria-expanded", runtime.pinnedCollapsed ? "false" : "true");
+          head.innerHTML = '<span class="rs-recent-leading" aria-hidden="true">' + PIN_ICON + TRIANGLE_ICON + '</span>';
+          var label = document.createElement("span");
+          label.className = "rs-recent-label";
+          label.textContent = translate("pinned.title");
+          head.appendChild(label);
+          head.addEventListener("click", function (event) {
+            if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
+            runtime.pinnedCollapsed = !runtime.pinnedCollapsed;
+            writePinnedCollapsed(runtime.pinnedCollapsed);
+            runtime.pinnedSignature = "";
+            pinnedNow();
+          });
+          root.appendChild(head);
+
+          var list = document.createElement("div");
+          list.className = "rs-recent-list";
+          var now = Date.now();
+          for (var i = 0; i < items.length; i += 1) list.appendChild(pinnedRow(items[i], now));
+          root.appendChild(list);
+        }
+
+        /** Recreate the pinned section when a host re-render dropped it. */
+        function ensurePinned() {
+          if (disposed) return 0;
+          if (runtime.pinnedNode !== null && runtime.pinnedNode.isConnected === true) return 0;
+          return pinnedNow();
+        }
+
+        /**
+         * Keep the virtual "Pinned" group above Recent and the workspace groups.
+         * It exists only in the grouped views and only while sessions are pinned.
+         */
+        function pinnedNow() {
+          if (disposed) return 0;
+          var entries = renderedGroups();
+          if (entries.length === 0) { removePinned(); return 0; }
+          var container = topLevelContainer(entries);
+          if (container === null) { removePinned(); return 0; }
+          if (container.getAttribute(ROOT_ATTR) !== "true") container.setAttribute(ROOT_ATTR, "true");
+          if (!ready(runtime.sessions) || !ready(runtime.workspaces)) return 0;
+
+          var items = pinnedItems(runtime.sessions, runtime.workspaces, runtime.pinnedOrder);
+          if (items.length === 0) { removePinned(); return 0; }
+          var signature = items.map(function (item) {
+            return item.id + "\u0001" + item.title;
+          }).join("\u0002") + "\u0003" + (runtime.pinnedCollapsed ? "1" : "0")
+            + "\u0004" + translate("pinned.title") + "\u0001" + translate("pinned.aria");
+
+          var nodes = existingPinnedNodes();
+          var ours = [];
+          for (var n = 0; n < nodes.length; n += 1) {
+            if (nodes[n].getAttribute(OWNER_ATTR) === OWNER_TOKEN) {
+              ours.push(nodes[n]);
+              continue;
+            }
+            try { nodes[n].remove(); } catch (error) { /* already detached */ }
+          }
+
+          var node = runtime.pinnedNode;
+          if (node !== null && ours.indexOf(node) === -1) node = null;
+          if (node === null && ours.length > 0) node = ours[0];
+          for (var o = 0; o < ours.length; o += 1) {
+            if (ours[o] === node) continue;
+            try { ours[o].remove(); } catch (error) { /* already detached */ }
+          }
+          if (node !== null && (node.isConnected !== true || node.parentElement !== container)) {
+            try { node.remove(); } catch (error) { /* already detached */ }
+            node = null;
+          }
+          if (node === null) {
+            node = createPinnedRoot();
+            container.insertBefore(node, container.firstElementChild);
+          }
+          runtime.pinnedNode = node;
+
+          if (signature === runtime.pinnedSignature && typeof node.querySelector === "function"
+            && node.querySelector("[data-rs-pinned-row]") !== null) {
+            paintPinnedRows();
+            return 0;
+          }
+          fillPinned(node, items);
+          runtime.pinnedSignature = signature;
+          paintPinnedRows();
+          return 1;
+        }
+
+        /* -------------------------- workspace pins ------------------------- */
+
+        function workspaceById(workspaceId) {
+          var items = (runtime.workspaces !== null && runtime.workspaces !== undefined && runtime.workspaces.items) || [];
+          for (var i = 0; i < items.length; i += 1) {
+            if (items[i].workspaceId === workspaceId) return items[i];
+          }
+          return null;
+        }
+
+        function toggleWorkspacePin(workspaceId) {
+          if (workspaceId === null || workspaceId === undefined || workspaceById(workspaceId) === null) return;
+          var list = runtime.pinnedWorkspaces.slice();
+          var index = list.indexOf(workspaceId);
+          if (index === -1) list.unshift(workspaceId);
+          else list.splice(index, 1);
+          runtime.pinnedWorkspaces = list;
+          writeStringArray(PINNED_WORKSPACES_KEY, list);
+          sortNow();
+          paintNow();
+        }
+
+        /**
+         * Add the pin button to every rendered workspace header and keep its
+         * state (plus the resting pin indicator) in sync with our storage.
+         */
+        function decorateWorkspaceHeaders() {
+          if (disposed || typeof document === "undefined" || !ready(runtime.workspaces)) return 0;
+          var headers = [];
+          try {
+            headers = document.querySelectorAll('[data-row-key^="' + HEADER_PREFIX + '"]');
+          } catch (error) { return 0; }
+          var writes = 0;
+          for (var i = 0; i < headers.length; i += 1) {
+            var header = headers[i];
+            var key = typeof header.getAttribute === "function" ? header.getAttribute("data-row-key") : null;
+            if (typeof key !== "string" || key.indexOf(HEADER_PREFIX) !== 0) continue;
+            var workspaceId = key.slice(HEADER_PREFIX.length);
+            if (workspaceById(workspaceId) === null) continue;
+            var pinned = runtime.pinnedWorkspaces.indexOf(workspaceId) !== -1;
+            var actions = typeof header.querySelector === "function" ? header.querySelector('[class*="_rowActions"]') : null;
+            if (actions !== null && actions !== undefined) {
+              var button = header.querySelector("[data-rs-workspace-pin]");
+              if (button !== null && button !== undefined && button.getAttribute(OWNER_ATTR) !== OWNER_TOKEN) {
+                try { button.remove(); } catch (error) { /* already detached */ }
+                button = null;
+              }
+              if (button === null || button === undefined) {
+                button = document.createElement("button");
+                button.type = "button";
+                button.className = "rs-workspace-pin";
+                button.setAttribute("data-rs-workspace-pin", workspaceId);
+                button.setAttribute(OWNER_ATTR, OWNER_TOKEN);
+                button.innerHTML = PIN_SMALL_ICON;
+                button.addEventListener("click", function (event) {
+                  if (event !== undefined && typeof event.preventDefault === "function") event.preventDefault();
+                  if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
+                  var target = event !== undefined && event.currentTarget !== undefined ? event.currentTarget : this;
+                  var targetId = target !== null && target !== undefined && typeof target.getAttribute === "function"
+                    ? target.getAttribute("data-rs-workspace-pin") : null;
+                  if (typeof targetId === "string" && targetId !== "") toggleWorkspacePin(targetId);
+                });
+                if (actions.firstChild !== null && actions.firstChild !== undefined) {
+                  actions.insertBefore(button, actions.firstChild);
+                } else if (typeof actions.appendChild === "function") {
+                  actions.appendChild(button);
+                }
+                writes += 1;
+              }
+              if (button.getAttribute("data-rs-workspace-pin") !== workspaceId) {
+                button.setAttribute("data-rs-workspace-pin", workspaceId);
+                writes += 1;
+              }
+              var label = translate(pinned ? "pinned.unpinWorkspace" : "pinned.pinWorkspace");
+              var flag = pinned ? "true" : "false";
+              if (button.getAttribute("data-pinned") !== flag) { button.setAttribute("data-pinned", flag); writes += 1; }
+              if (button.getAttribute("aria-pressed") !== flag) { button.setAttribute("aria-pressed", flag); writes += 1; }
+              if (button.getAttribute("aria-label") !== label) { button.setAttribute("aria-label", label); writes += 1; }
+              if (button.getAttribute("title") !== label) { button.setAttribute("title", label); writes += 1; }
+            }
+            var indicator = typeof header.querySelector === "function"
+              ? header.querySelector("[data-rs-workspace-pinned-indicator]") : null;
+            if (pinned) {
+              if (indicator === null || indicator === undefined) {
+                indicator = document.createElement("span");
+                indicator.className = "rs-workspace-pin-indicator";
+                indicator.setAttribute("data-rs-workspace-pinned-indicator", workspaceId);
+                indicator.setAttribute("role", "img");
+                indicator.setAttribute("aria-label", translate("pinned.workspaceIndicator"));
+                indicator.innerHTML = PIN_SMALL_ICON;
+                var text = typeof header.querySelector === "function"
+                  ? header.querySelector('[class*="_projectText"]') : null;
+                if (text !== null && text !== undefined && text.parentElement === header) {
+                  header.insertBefore(indicator, text.nextSibling);
+                } else if (actions !== null && actions !== undefined) {
+                  header.insertBefore(indicator, actions);
+                } else if (typeof header.appendChild === "function") {
+                  header.appendChild(indicator);
+                }
+                writes += 1;
+              }
+            } else if (indicator !== null && indicator !== undefined) {
+              try { indicator.remove(); } catch (error) { /* already detached */ }
+              writes += 1;
+            }
+          }
+          return writes;
+        }
+
+        /**
+         * Lift pinned Workspaces in the open workspace-picker menu. The menu is
+         * host-owned React DOM, so only flex `order` is touched; the original
+         * item nodes and their click handlers stay intact.
+         */
+        function decorateWorkspacePicker() {
+          if (disposed || typeof document === "undefined") return 0;
+          var items = (runtime.workspaces !== null && runtime.workspaces !== undefined && runtime.workspaces.items) || [];
+          if (items.length === 0) return 0;
+          var surfaces = [];
+          try { surfaces = document.querySelectorAll("[data-menu-popup]"); } catch (error) { return 0; }
+          var writes = 0;
+          for (var s = 0; s < surfaces.length; s += 1) {
+            var surface = surfaces[s];
+            if (typeof surface.querySelector !== "function") continue;
+            if (surface.querySelector('[class*="_footer"]') === null) continue;
+            var input = surface.querySelector("input");
+            if (input !== null && input !== undefined && typeof input.value === "string" && input.value !== "") continue;
+            var viewport = surface.querySelector('[class*="_viewport"]');
+            if (viewport === null || viewport === undefined) continue;
+            var wraps = [];
+            var children = viewport.children || [];
+            for (var c = 0; c < children.length; c += 1) {
+              var child = children[c];
+              if (child === null || child === undefined || child.nodeType !== 1) continue;
+              var className = typeof child.className === "string" ? child.className : "";
+              if (className.indexOf("_itemWrap") === -1) continue;
+              wraps.push(child);
+            }
+            if (wraps.length !== items.length) continue;
+            /* Guard against an unrelated menu of the same length: at least one
+               visible workspace title must actually appear in its row. */
+            var titled = 0;
+            var matched = 0;
+            for (var v = 0; v < wraps.length; v += 1) {
+              var title = items[v] !== null && items[v] !== undefined && typeof items[v].title === "string"
+                ? items[v].title.trim() : "";
+              if (title === "") continue;
+              titled += 1;
+              var rowText = typeof wraps[v].textContent === "string" ? wraps[v].textContent : "";
+              if (rowText.indexOf(title) !== -1) matched += 1;
+            }
+            if (titled > 0 && matched === 0) continue;
+            var orders = workspacePickerOrders(items, runtime.pinnedWorkspaces);
+            for (var w = 0; w < wraps.length; w += 1) {
+              if (wraps[w].style === undefined || wraps[w].style === null) continue;
+              if (wraps[w].style.order !== orders[w]) {
+                wraps[w].style.order = orders[w];
+                writes += 1;
+              }
+            }
+          }
+          return writes;
+        }
+
+        function removeWorkspaceDecorations() {
+          if (typeof document === "undefined") return;
+          try {
+            var buttons = document.querySelectorAll("[data-rs-workspace-pin]");
+            for (var i = 0; i < buttons.length; i += 1) {
+              if (typeof buttons[i].remove === "function") buttons[i].remove();
+            }
+            var indicators = document.querySelectorAll("[data-rs-workspace-pinned-indicator]");
+            for (var j = 0; j < indicators.length; j += 1) {
+              if (typeof indicators[j].remove === "function") indicators[j].remove();
+            }
+            var wraps = document.querySelectorAll('[class*="_itemWrap"]');
+            for (var w = 0; w < wraps.length; w += 1) {
+              if (wraps[w].style !== undefined && wraps[w].style !== null && wraps[w].style.order !== "") {
+                wraps[w].style.order = "";
+              }
+            }
+          } catch (error) { /* best effort */ }
         }
 
         function unpaint() {
@@ -1181,6 +1775,7 @@
               }
             }
           } catch (error) { /* a half-painted list is not worth a crash */ }
+          removeWorkspaceDecorations();
           if (cssTag !== null && typeof cssTag.remove === "function") {
             try { cssTag.remove(); } catch (error) { /* already gone */ }
             cssTag = null;
@@ -1230,6 +1825,38 @@
           return false;
         }
 
+        function elementInPicker(node) {
+          var element = node;
+          if (element === null || element === undefined) return false;
+          if (element.nodeType !== 1) element = element.parentElement;
+          if (element === null || element === undefined || typeof element.closest !== "function") return false;
+          try {
+            if (element.closest("[data-menu-popup]") !== null) return true;
+            return typeof element.querySelector === "function"
+              && element.querySelector("[data-menu-popup]") !== null;
+          } catch (error) {
+            return false;
+          }
+        }
+
+        function recordsTouchPicker(records) {
+          var list = Array.isArray(records) ? records : [];
+          for (var i = 0; i < list.length; i += 1) {
+            var record = list[i];
+            if (record === null || record === undefined) continue;
+            if (elementInPicker(record.target)) return true;
+            var added = record.addedNodes || [];
+            for (var j = 0; j < added.length; j += 1) {
+              if (elementInPicker(added[j])) return true;
+            }
+            var removed = record.removedNodes || [];
+            for (var k = 0; k < removed.length; k += 1) {
+              if (elementInPicker(removed[k])) return true;
+            }
+          }
+          return false;
+        }
+
         /** Whether the batch carries the conversation's current-session hook. */
         function conversationChanged(records) {
           var list = Array.isArray(records) ? records : [];
@@ -1256,8 +1883,11 @@
             if (disposed) return;
             /* A host re-render can drop our injected section while leaving the
                groups intact; that removal is worth one pass as well. */
-            var detached = runtime.recentNode !== null && runtime.recentNode.isConnected !== true;
+            var detached = (runtime.recentNode !== null && runtime.recentNode.isConnected !== true)
+              || (runtime.pinnedNode !== null && runtime.pinnedNode.isConnected !== true);
             if (!detached && !recordsTouchSidebar(records)) {
+              /* Workspace-picker menus are host-owned React portals. */
+              if (recordsTouchPicker(records)) decorateWorkspacePicker();
               /* Switching the open session only moves the current-row fill. */
               if (conversationChanged(records)) paintNow();
               return;
@@ -1379,6 +2009,7 @@
               disposed = true;
               removeObserver();
               removeRecent();
+              removePinned();
               unpaint();
             };
           }, "dsh-recent-sessions: teardown");
@@ -1402,6 +2033,11 @@
           recentRowStatusKind: recentRowStatusKind,
           recentSessions: recentSessions,
           recentVisibleLimit: recentVisibleLimit,
+          orderPinnedIds: orderPinnedIds,
+          movePinnedId: movePinnedId,
+          workspacePickerOrders: workspacePickerOrders,
+          applyPinnedWorkspaceOrder: applyPinnedWorkspaceOrder,
+          pinnedItems: pinnedItems,
           timeText: timeText,
           owningSection: owningSection,
           rowSessionId: rowSessionId,

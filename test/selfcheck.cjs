@@ -242,6 +242,69 @@ const single = section("w1");
 single.parentElement = singleParent;
 assert.equal(t.applyGroupOrder([{ id: "w1", section: single }], ranks), 0);
 
+/* Pinned workspaces lead their sibling bucket, even against busy/recency. */
+const pinParent = el({});
+const pinSection = (id, busy) => {
+  const node = el(busy === undefined ? {} : { "data-busy-rank": String(busy) });
+  node.parentElement = pinParent;
+  return node;
+};
+const psA = pinSection("pa");
+const psB = pinSection("pb");
+const psC = pinSection("pc", 9);
+const pinEntries = [
+  { id: "pa", section: psA },
+  { id: "pb", section: psB },
+  { id: "pc", section: psC },
+];
+const pinRanks = new Map([["pa", 500], ["pb", 10], ["pc", 1]]);
+assert.ok(t.applyGroupOrder(pinEntries, pinRanks, ["pb"]) > 0, "a pinned workspace writes its lifted order");
+assert.equal(psB.style.order, "-9000", "pinned workspace has the lifted negative order");
+assert.equal(psC.style.order, "0", "busy unpinned follows after the pinned workspace");
+assert.equal(psA.style.order, "1", "recency orders the remaining unpinned workspaces");
+assert.equal(t.applyGroupOrder(pinEntries, pinRanks, ["pb"]), 0, "pinned ordering is idempotent");
+
+/* Manual mode leaves host order alone except for pinned workspaces. */
+const manualPinParent = el({});
+const manualPin = el({});
+manualPin.parentElement = manualPinParent;
+const manualOther = el({});
+manualOther.parentElement = manualPinParent;
+const manualPinEntries = [
+  { id: "x", section: manualOther },
+  { id: "y", section: manualPin },
+];
+manualOther.style.order = "";
+manualPin.style.order = "";
+t.applyPinnedWorkspaceOrder(manualPinEntries, ["y"]);
+assert.equal(manualPin.style.order, "-9000", "manual mode lifts only the pinned workspace");
+assert.equal(manualOther.style.order, "", "manual mode leaves an unpinned workspace alone");
+assert.equal(manualPinParent.getAttribute("data-rs-root"), "true", "the pinned bucket becomes flex");
+
+/* Pinned-session manual order and drag math. */
+assert.deepEqual([...t.orderPinnedIds(["a", "b", "c"], ["c", "a"])], ["b", "c", "a"], "a new pin leads, saved order follows");
+assert.deepEqual([...t.orderPinnedIds(["a", "b"], ["ghost", "a", "a"])], ["b", "a"], "unknown/duplicate saved ids are ignored");
+assert.deepEqual([...t.movePinnedId(["a", "b", "c"], "c", "a", true)], ["a", "c", "b"], "drop after");
+assert.deepEqual([...t.movePinnedId(["a", "b", "c"], "c", "a", false)], ["c", "a", "b"], "drop before");
+assert.deepEqual([...t.movePinnedId(["a", "b"], "a", "a", true)], ["a", "b"], "drop on self is a no-op");
+assert.deepEqual([...t.workspacePickerOrders([{ workspaceId: "w1" }, { workspaceId: "w2" }], ["w2"])],
+  ["", "-9000"], "the picker lifts pinned workspaces with flex order");
+
+/* The pinned panel takes every pinned Session, in saved/new-pin order. */
+const pinnedFixture = {
+  phase: "ready",
+  byId: {
+    a: session("a", 100, { title: "Alpha" }),
+    b: session("b", 300, { title: "Beta" }),
+    c: session("c", 900, { title: "Gamma" }),
+  },
+};
+const pinnedOrder = t.pinnedItems(pinnedFixture, { phase: "ready", pinnedSessionIds: ["c", "a", "ghost"] }, ["a"]);
+assert.deepEqual([...pinnedOrder].map(function (item) { return item.id; }), ["c", "a"],
+  "all known pinned sessions are shown, missing ones are ignored");
+assert.equal(pinnedOrder[0].title, "Gamma");
+assert.deepEqual([...t.orderPinnedIds(["a", "b"], ["b"])], ["a", "b"], "a new pin leads a saved order");
+
 /* ------------------------------ states -------------------------------- */
 
 const statuses = new Map([
@@ -488,6 +551,25 @@ assert.ok(icon.indexOf("<script") === -1);
 
 const host = fs.readFileSync(path.join(root, "index.js"), "utf8");
 assert.ok(/export function apply\(\)/.test(host));
+
+/* Pinned sessions + pinned workspaces contract (static, no DOM library). */
+assert.ok(code.indexOf("function pinnedNow") !== -1, "the pinned panel has its own pass");
+assert.ok(code.indexOf("function pinnedRow") !== -1, "pinned rows are built like Recent rows");
+assert.ok(code.indexOf('data-rs-pinned="true"') !== -1, "the pinned panel marks its own root");
+assert.ok(code.indexOf("PINNED_COLLAPSED_KEY") !== -1, "the pinned panel remembers its collapsed state");
+assert.ok(code.indexOf("PINNED_ORDER_KEY") !== -1, "the pinned session order is persisted");
+assert.ok(code.indexOf("PINNED_WORKSPACES_KEY") !== -1, "pinned workspace ids are persisted");
+assert.ok(code.indexOf("draggable") !== -1, "pinned rows are draggable");
+assert.ok(code.indexOf("decorateWorkspaceHeaders") !== -1, "workspace headers get the pin control");
+assert.ok(code.indexOf("data-rs-workspace-pin") !== -1, "the workspace pin button has its own marker");
+assert.ok(code.indexOf("data-rs-workspace-pinned-indicator") !== -1, "a pinned workspace shows a resting pin");
+assert.ok(code.indexOf("decorateWorkspacePicker") !== -1, "the workspace picker is reordered");
+assert.ok(code.indexOf("recordsTouchPicker") !== -1, "the observer notices picker portals");
+assert.ok(code.indexOf("applyPinnedWorkspaceOrder") !== -1, "manual view order only lifts pinned workspaces");
+assert.ok(code.indexOf('"pinned.pinWorkspace"') !== -1, "workspace pin labels are localized");
+assert.ok(code.indexOf('"pinned.unpinWorkspace"') !== -1, "workspace unpin labels are localized");
+assert.ok(code.indexOf(".rs-pinned{order:-10000}") !== -1, "pinned panel sits above Recent and pinned groups");
+assert.ok(code.indexOf("PINNED_GROUP_ORDER_BASE = -9000") !== -1, "pinned groups sit above Recent but below the panel");
 
 /* A view switch may insert a whole subtree; its sections are not separate records. */
 const unrelated = { nodeType: 1, closest: () => null, getAttribute: () => null, querySelector: () => null };
