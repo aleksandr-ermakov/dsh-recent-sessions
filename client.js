@@ -845,15 +845,82 @@
           return out;
         }
 
-        /** Inline flex orders that lift pinned Workspaces inside a picker menu. */
-        function workspacePickerOrders(items, pinnedIds) {
+        /**
+         * Workspace-picker order: all root workspaces first (the sidebar display
+         * order), then nested workspaces in display order. Pinned workspaces only
+         * lead inside their own sibling set, so a pinned nested workspace never
+         * jumps above a root workspace.
+         */
+        function orderedWorkspacePickerIds(items, pinnedIds, options) {
+          var list = Array.isArray(items) ? items : [];
           var pinned = Array.isArray(pinnedIds) ? pinnedIds : [];
-          var out = [];
-          for (var i = 0; i < items.length; i += 1) {
-            var index = pinned.indexOf(items[i].workspaceId);
-            out.push(index === -1 ? "" : String(PINNED_GROUP_ORDER_BASE + index));
+          var manual = !!(options && options.manual === true);
+          var ranks = options && options.ranks ? options.ranks : null;
+          var busy = options && options.busy ? options.busy : null;
+          var indexOf = new Map();
+          var children = new Map();
+          for (var i = 0; i < list.length; i += 1) {
+            indexOf.set(list[i].workspaceId, i);
+            var ancestors = workspaceAncestors(list, list[i].workspaceId);
+            var parent = ancestors.length > 0 ? ancestors[0] : "";
+            var siblings = children.get(parent);
+            if (siblings === undefined) {
+              siblings = [];
+              children.set(parent, siblings);
+            }
+            siblings.push(list[i].workspaceId);
           }
-          return out;
+          var sorted = new Map();
+          children.forEach(function (ids, parent) {
+            sorted.set(parent, ids.slice().sort(function (left, right) {
+              var leftPinned = pinned.indexOf(left);
+              var rightPinned = pinned.indexOf(right);
+              if (leftPinned !== rightPinned) {
+                if (leftPinned === -1) return 1;
+                if (rightPinned === -1) return -1;
+                return leftPinned - rightPinned;
+              }
+              if (!manual) {
+                var leftBusy = busy !== null && typeof busy.get === "function" ? (busy.get(left) || 0) : 0;
+                var rightBusy = busy !== null && typeof busy.get === "function" ? (busy.get(right) || 0) : 0;
+                if (leftBusy !== rightBusy) return rightBusy - leftBusy;
+                var leftRank = ranks !== null && typeof ranks.get === "function" ? (ranks.get(left) || 0) : 0;
+                var rightRank = ranks !== null && typeof ranks.get === "function" ? (ranks.get(right) || 0) : 0;
+                if (leftRank !== rightRank) return rightRank - leftRank;
+              }
+              return (indexOf.get(left) || 0) - (indexOf.get(right) || 0);
+            }));
+          });
+          var roots = sorted.get("") || [];
+          var nested = [];
+          var collect = function (parentId) {
+            var ids = sorted.get(parentId) || [];
+            for (var n = 0; n < ids.length; n += 1) {
+              nested.push(ids[n]);
+              collect(ids[n]);
+            }
+          };
+          for (var r = 0; r < roots.length; r += 1) collect(roots[r]);
+          return roots.concat(nested);
+        }
+
+        /** Inline flex orders that make the picker follow `orderedIds`. */
+        function workspacePickerOrders(items, orderedIds) {
+          var list = Array.isArray(items) ? items : [];
+          var ordered = Array.isArray(orderedIds) ? orderedIds : [];
+          var desired = new Map();
+          for (var i = 0; i < ordered.length; i += 1) desired.set(ordered[i], i);
+          var out = [];
+          var differs = false;
+          for (var j = 0; j < list.length; j += 1) {
+            var target = desired.has(list[j].workspaceId) ? desired.get(list[j].workspaceId) : j;
+            if (target !== j) differs = true;
+            out.push(String(target));
+          }
+          if (differs) return out;
+          var clear = [];
+          for (var k = 0; k < list.length; k += 1) clear.push("");
+          return clear;
         }
 
         /** Translate a host workspace time template, falling back to our own. */
@@ -1744,6 +1811,25 @@
           return writes;
         }
 
+        /** Busy-rank decoration currently rendered in the sidebar, by workspace id. */
+        function workspaceBusyRanks() {
+          var out = new Map();
+          if (typeof document === "undefined") return out;
+          var headers = [];
+          try {
+            headers = document.querySelectorAll('[data-row-key^="' + HEADER_PREFIX + '"]');
+          } catch (error) { return out; }
+          for (var i = 0; i < headers.length; i += 1) {
+            var key = typeof headers[i].getAttribute === "function" ? headers[i].getAttribute("data-row-key") : null;
+            if (typeof key !== "string" || key.indexOf(HEADER_PREFIX) !== 0) continue;
+            var section = owningSection(headers[i]);
+            if (section !== null && section !== undefined) {
+              out.set(key.slice(HEADER_PREFIX.length), numericAttribute(section, BUSY_RANK_ATTR));
+            }
+          }
+          return out;
+        }
+
         /**
          * Lift pinned Workspaces in the open workspace-picker menu. The menu is
          * host-owned React DOM, so only flex `order` is touched; the original
@@ -1753,6 +1839,14 @@
           if (disposed || typeof document === "undefined") return 0;
           var items = (runtime.workspaces !== null && runtime.workspaces !== undefined && runtime.workspaces.items) || [];
           if (items.length === 0) return 0;
+          var groups = renderedGroups();
+          var ranks = runtime.viewManual ? null : ranksNow(groupsAreNested(groups));
+          var ordered = orderedWorkspacePickerIds(items, runtime.pinnedWorkspaces, {
+            manual: runtime.viewManual,
+            ranks: ranks,
+            busy: workspaceBusyRanks(),
+          });
+          var orders = workspacePickerOrders(items, ordered);
           var surfaces = [];
           try { surfaces = document.querySelectorAll("[data-menu-popup]"); } catch (error) { return 0; }
           var writes = 0;
@@ -1787,7 +1881,6 @@
               if (rowText.indexOf(title) !== -1) matched += 1;
             }
             if (titled > 0 && matched === 0) continue;
-            var orders = workspacePickerOrders(items, runtime.pinnedWorkspaces);
             for (var w = 0; w < wraps.length; w += 1) {
               if (wraps[w].style === undefined || wraps[w].style === null) continue;
               if (wraps[w].style.order !== orders[w]) {
@@ -2095,6 +2188,7 @@
           recentVisibleLimit: recentVisibleLimit,
           orderPinnedIds: orderPinnedIds,
           movePinnedId: movePinnedId,
+          orderedWorkspacePickerIds: orderedWorkspacePickerIds,
           workspacePickerOrders: workspacePickerOrders,
           applyPinnedWorkspaceOrder: applyPinnedWorkspaceOrder,
           pinnedItems: pinnedItems,

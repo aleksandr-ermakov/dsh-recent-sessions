@@ -287,8 +287,22 @@ assert.deepEqual([...t.orderPinnedIds(["a", "b"], ["ghost", "a", "a"])], ["b", "
 assert.deepEqual([...t.movePinnedId(["a", "b", "c"], "c", "a", true)], ["a", "c", "b"], "drop after");
 assert.deepEqual([...t.movePinnedId(["a", "b", "c"], "c", "a", false)], ["c", "a", "b"], "drop before");
 assert.deepEqual([...t.movePinnedId(["a", "b"], "a", "a", true)], ["a", "b"], "drop on self is a no-op");
-assert.deepEqual([...t.workspacePickerOrders([{ workspaceId: "w1" }, { workspaceId: "w2" }], ["w2"])],
-  ["", "-9000"], "the picker lifts pinned workspaces with flex order");
+const pickerItems = [
+  { workspaceId: "rootA", path: "C:\\work\\a" },
+  { workspaceId: "childA", path: "C:\\work\\a\\child" },
+  { workspaceId: "rootB", path: "C:\\work\\b" },
+  { workspaceId: "childB", path: "C:\\work\\b\\child" },
+];
+assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, ["childA"], { manual: true })],
+  ["rootA", "rootB", "childA", "childB"], "roots lead the picker; a pinned nested workspace stays after roots");
+assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, ["rootB"], { manual: true })],
+  ["rootB", "rootA", "childB", "childA"], "a pinned root leads the roots; nested workspaces follow their parents' display order");
+assert.deepEqual([...t.workspacePickerOrders(pickerItems, ["rootB", "rootA", "childA", "childB"])],
+  ["1", "2", "0", "3"], "picker flex orders follow the computed display order");
+assert.deepEqual([...t.orderedWorkspacePickerIds(pickerItems, [], {
+  manual: false,
+  ranks: new Map([["rootA", 100], ["rootB", 500], ["childA", 300], ["childB", 900]]),
+})], ["rootB", "rootA", "childB", "childA"], "recency orders roots and nested workspaces by display grouping");
 
 /* The pinned panel takes every pinned Session, in saved/new-pin order. */
 const pinnedFixture = {
@@ -567,6 +581,8 @@ assert.ok(code.indexOf("data-rs-workspace-pin") !== -1, "the workspace pin butto
 assert.ok(code.indexOf("data-rs-workspace-pinned-indicator") !== -1, "a pinned workspace shows a resting pin");
 assert.ok(code.indexOf('[class*="_projectRow"]:hover .rs-workspace-pin-indicator{display:none}') !== -1, "the resting pin hides while the hover action is shown");
 assert.ok(code.indexOf("decorateWorkspacePicker") !== -1, "the workspace picker is reordered");
+assert.ok(code.indexOf("orderedWorkspacePickerIds") !== -1, "picker order separates root and nested workspaces");
+assert.ok(code.indexOf("workspaceBusyRanks") !== -1, "picker order follows the sidebar busy-rank decoration");
 assert.ok(code.indexOf("recordsTouchPicker") !== -1, "the observer notices picker portals");
 assert.ok(code.indexOf("applyPinnedWorkspaceOrder") !== -1, "manual view order only lifts pinned workspaces");
 assert.ok(code.indexOf('"pinned.pinWorkspace"') !== -1, "workspace pin labels are localized");
