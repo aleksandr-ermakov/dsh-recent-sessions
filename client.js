@@ -158,11 +158,7 @@
           ".rs-pinned-row[data-dragging='true']{opacity:.5}",
           ".rs-pinned-row[data-drop='before']{box-shadow:inset 0 2px 0 var(--dsw-alias-brand-primary,#4f9df7)}",
           ".rs-pinned-row[data-drop='after']{box-shadow:inset 0 -2px 0 var(--dsw-alias-brand-primary,#4f9df7)}",
-          /* Workspace pin control and its resting indicator in the host header. */
-          ".rs-workspace-pin{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:0;padding:0;border:none;border-radius:4px;background:transparent;color:var(--dsw-alias-label-tertiary,#8a8f98);cursor:pointer}",
-          ".rs-workspace-pin:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8e8e8)}",
-          ".rs-workspace-pin:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
-          ".rs-workspace-pin[data-pinned='true']{color:var(--dsw-alias-label-secondary,#cfd3d8)}",
+          /* Resting pinned-workspace indicator in the host workspace header. */
           ".rs-workspace-pin-indicator{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin:0 2px 0 0;color:var(--dsw-alias-label-tertiary,#8a8f98);pointer-events:none}",
           '@media (hover:hover){[class*="_projectRow"]:hover .rs-workspace-pin-indicator{display:none}}',
           "@media (hover:none){.rs-workspace-pin-indicator{display:none}}",
@@ -1735,8 +1731,39 @@
         }
 
         /**
-         * Add the pin button to every rendered workspace header and keep its
-         * state (plus the resting pin indicator) in sync with our storage.
+         * Workspace menu entry for pin/unpin, mirroring the host's session pin
+         * entry. The contextMenus service is optional in older hosts, so this
+         * degrades quietly if it is missing.
+         */
+        function registerWorkspacePinMenu(ctx) {
+          try {
+            var menus = ctx.contextMenus || (typeof ctx.get === "function" ? ctx.get("contextMenus") : null);
+            if (menus === null || menus === undefined || typeof menus.register !== "function") return;
+            ctx.effect(function () {
+              return menus.register({
+                id: "recent-sessions.workspace.pin",
+                target: "workspace",
+                order: 50,
+                observe: function () { return [ctx.locale]; },
+                resolve: function (target) {
+                  if (target === null || target === undefined || typeof target.workspaceId !== "string") return [];
+                  var pinned = runtime.pinnedWorkspaces.indexOf(target.workspaceId) !== -1;
+                  return [{
+                    id: "pin",
+                    label: translate(pinned ? "pinned.unpinWorkspace" : "pinned.pinWorkspace"),
+                    icon: { key: pinned ? "workspace.unpin" : "workspace.pin" },
+                    run: function () { toggleWorkspacePin(target.workspaceId); },
+                  }];
+                },
+              });
+            }, "dsh-recent-sessions: workspace pin menu");
+          } catch (error) { /* optional service on older hosts */ }
+        }
+
+        /**
+         * Keep the resting pin indicator in sync with our storage. Pinning and
+         * unpinning themselves live in the workspace context menu (registered
+         * separately), like the host's session pin menu entry.
          */
         function decorateWorkspaceHeaders() {
           if (disposed || typeof document === "undefined" || !ready(runtime.workspaces)) return 0;
@@ -1752,45 +1779,11 @@
             var workspaceId = key.slice(HEADER_PREFIX.length);
             if (workspaceById(workspaceId) === null) continue;
             var pinned = runtime.pinnedWorkspaces.indexOf(workspaceId) !== -1;
-            var actions = typeof header.querySelector === "function" ? header.querySelector('[class*="_rowActions"]') : null;
-            if (actions !== null && actions !== undefined) {
-              var button = header.querySelector("[data-rs-workspace-pin]");
-              if (button !== null && button !== undefined && button.getAttribute(OWNER_ATTR) !== OWNER_TOKEN) {
-                try { button.remove(); } catch (error) { /* already detached */ }
-                button = null;
-              }
-              if (button === null || button === undefined) {
-                button = document.createElement("button");
-                button.type = "button";
-                button.className = "rs-workspace-pin";
-                button.setAttribute("data-rs-workspace-pin", workspaceId);
-                button.setAttribute(OWNER_ATTR, OWNER_TOKEN);
-                button.innerHTML = PIN_SMALL_ICON;
-                button.addEventListener("click", function (event) {
-                  if (event !== undefined && typeof event.preventDefault === "function") event.preventDefault();
-                  if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
-                  var target = event !== undefined && event.currentTarget !== undefined ? event.currentTarget : this;
-                  var targetId = target !== null && target !== undefined && typeof target.getAttribute === "function"
-                    ? target.getAttribute("data-rs-workspace-pin") : null;
-                  if (typeof targetId === "string" && targetId !== "") toggleWorkspacePin(targetId);
-                });
-                if (actions.firstChild !== null && actions.firstChild !== undefined) {
-                  actions.insertBefore(button, actions.firstChild);
-                } else if (typeof actions.appendChild === "function") {
-                  actions.appendChild(button);
-                }
-                writes += 1;
-              }
-              if (button.getAttribute("data-rs-workspace-pin") !== workspaceId) {
-                button.setAttribute("data-rs-workspace-pin", workspaceId);
-                writes += 1;
-              }
-              var label = translate(pinned ? "pinned.unpinWorkspace" : "pinned.pinWorkspace");
-              var flag = pinned ? "true" : "false";
-              if (button.getAttribute("data-pinned") !== flag) { button.setAttribute("data-pinned", flag); writes += 1; }
-              if (button.getAttribute("aria-pressed") !== flag) { button.setAttribute("aria-pressed", flag); writes += 1; }
-              if (button.getAttribute("aria-label") !== label) { button.setAttribute("aria-label", label); writes += 1; }
-              if (button.getAttribute("title") !== label) { button.setAttribute("title", label); writes += 1; }
+            /* Remove a button left in host-owned rowActions by an older HMR build. */
+            var stale = typeof header.querySelector === "function" ? header.querySelector("[data-rs-workspace-pin]") : null;
+            if (stale !== null && stale !== undefined && typeof stale.remove === "function") {
+              stale.remove();
+              writes += 1;
             }
             var indicator = typeof header.querySelector === "function"
               ? header.querySelector("[data-rs-workspace-pinned-indicator]") : null;
@@ -1800,22 +1793,23 @@
                 indicator.className = "rs-workspace-pin-indicator";
                 indicator.setAttribute("data-rs-workspace-pinned-indicator", workspaceId);
                 indicator.setAttribute("role", "img");
-                indicator.setAttribute("aria-label", translate("pinned.workspaceIndicator"));
-                indicator.setAttribute("title", translate("pinned.workspaceIndicator"));
                 indicator.innerHTML = PIN_SMALL_ICON;
                 var text = typeof header.querySelector === "function"
                   ? header.querySelector('[class*="_projectText"]') : null;
                 if (text !== null && text !== undefined && text.parentElement === header) {
                   header.insertBefore(indicator, text.nextSibling);
-                } else if (actions !== null && actions !== undefined) {
-                  header.insertBefore(indicator, actions);
-                } else if (typeof header.appendChild === "function") {
-                  header.appendChild(indicator);
+                } else {
+                  var actions = typeof header.querySelector === "function" ? header.querySelector('[class*="_rowActions"]') : null;
+                  if (actions !== null && actions !== undefined) header.insertBefore(indicator, actions);
+                  else if (typeof header.appendChild === "function") header.appendChild(indicator);
                 }
                 writes += 1;
               }
+              var label = translate("pinned.workspaceIndicator");
+              if (indicator.getAttribute("aria-label") !== label) { indicator.setAttribute("aria-label", label); writes += 1; }
+              if (indicator.getAttribute("title") !== label) { indicator.setAttribute("title", label); writes += 1; }
             } else if (indicator !== null && indicator !== undefined) {
-              try { indicator.remove(); } catch (error) { /* already detached */ }
+              if (typeof indicator.remove === "function") indicator.remove();
               writes += 1;
             }
           }
@@ -2108,7 +2102,7 @@
 
         /* ------------------------------ plugin ----------------------------- */
 
-        var inject = ["slots", "locale"];
+        var inject = ["slots", "locale", "contextMenus"];
 
         function apply(ctx) {
           /* A re-applied module (HMR, or an enable after disable) starts clean. */
@@ -2162,6 +2156,8 @@
               }
             };
           }, "dsh-recent-sessions: locale listener");
+
+          registerWorkspacePinMenu(ctx);
 
           ctx.effect(function () {
             installObserver();

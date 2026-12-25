@@ -84,7 +84,7 @@ const mod = captured.factory(function (name) {
   throw new Error("module not available in this sandbox: " + name);
 });
 assert.equal(mod.name, "dsh-recent-sessions");
-assert.deepEqual(Array.from(mod.inject), ["slots", "locale"]);
+assert.deepEqual(Array.from(mod.inject), ["slots", "locale", "contextMenus"]);
 assert.equal(typeof mod.apply, "function");
 const t = mod.__test;
 
@@ -578,10 +578,14 @@ assert.ok(code.indexOf("PINNED_COLLAPSED_KEY") !== -1, "the pinned panel remembe
 assert.ok(code.indexOf("PINNED_ORDER_KEY") !== -1, "the pinned session order is persisted");
 assert.ok(code.indexOf("PINNED_WORKSPACES_KEY") !== -1, "pinned workspace ids are persisted");
 assert.ok(code.indexOf("draggable") !== -1, "pinned rows are draggable");
-assert.ok(code.indexOf("decorateWorkspaceHeaders") !== -1, "workspace headers get the pin control");
-assert.ok(code.indexOf("data-rs-workspace-pin") !== -1, "the workspace pin button has its own marker");
+assert.ok(code.indexOf("decorateWorkspaceHeaders") !== -1, "workspace headers get the resting pin indicator");
 assert.ok(code.indexOf("data-rs-workspace-pinned-indicator") !== -1, "a pinned workspace shows a resting pin");
-assert.ok(code.indexOf('[class*="_projectRow"]:hover .rs-workspace-pin-indicator{display:none}') !== -1, "the resting pin hides while the hover action is shown");
+assert.ok(code.indexOf('[class*="_projectRow"]:hover .rs-workspace-pin-indicator{display:none}') !== -1, "the resting pin hides while the row hover actions are shown");
+assert.ok(code.indexOf("registerWorkspacePinMenu") !== -1, "workspace pin is registered as a context menu entry");
+assert.ok(code.indexOf('id: "recent-sessions.workspace.pin"') !== -1, "the workspace pin menu contribution has a unique id");
+assert.ok(code.indexOf('target: "workspace"') !== -1, "the pin entry targets workspace rows");
+assert.ok(code.indexOf('icon: { key: pinned ? "workspace.unpin" : "workspace.pin" }') !== -1, "the menu entry uses the host pin icons");
+assert.ok(code.indexOf('button.className = "rs-workspace-pin"') === -1, "workspace pin is not a row action button");
 assert.ok(code.indexOf("decorateWorkspacePicker") !== -1, "the workspace picker is reordered");
 assert.ok(code.indexOf("orderedWorkspacePickerIds") !== -1, "picker order separates root and nested workspaces");
 assert.ok(code.indexOf("workspaceBusyRanks") !== -1, "picker order follows the sidebar busy-rank decoration");
