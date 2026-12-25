@@ -447,7 +447,7 @@ assert.ok(sortEffect.indexOf("sortNow()") !== -1, "the ordering effect calls sor
 assert.equal(/useSessionStatus|statuses/.test(sortEffect), false, "the ordering effect never reads statuses");
 assert.equal(/sortNow|applyGroupOrder/.test(code.slice(code.indexOf("runtime.statuses = statuses;"), code.indexOf("}, [statuses, sessions]);"))), false, "the colour effect never reorders");
 const displayNone = code.match(/display:none/g) || [];
-assert.equal(displayNone.length, 9, "display:none only in the plugin's own recent rules");
+assert.equal(displayNone.length, 11, "display:none only in the plugin's own recent/pinned rules");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-list{display:none}') !== -1, "display:none collapses the plugin's own recent list");
 assert.ok(code.indexOf('.rs-recent-row:hover .rs-recent-time{display:none}') !== -1, "the age label hides on hover like the host row");
 assert.ok(code.indexOf(".rs-recent-show{flex:none;display:none") !== -1, "the reveal action is hidden until hover");
@@ -565,6 +565,7 @@ assert.ok(code.indexOf("draggable") !== -1, "pinned rows are draggable");
 assert.ok(code.indexOf("decorateWorkspaceHeaders") !== -1, "workspace headers get the pin control");
 assert.ok(code.indexOf("data-rs-workspace-pin") !== -1, "the workspace pin button has its own marker");
 assert.ok(code.indexOf("data-rs-workspace-pinned-indicator") !== -1, "a pinned workspace shows a resting pin");
+assert.ok(code.indexOf('[class*="_projectRow"]:hover .rs-workspace-pin-indicator{display:none}') !== -1, "the resting pin hides while the hover action is shown");
 assert.ok(code.indexOf("decorateWorkspacePicker") !== -1, "the workspace picker is reordered");
 assert.ok(code.indexOf("recordsTouchPicker") !== -1, "the observer notices picker portals");
 assert.ok(code.indexOf("applyPinnedWorkspaceOrder") !== -1, "manual view order only lifts pinned workspaces");

@@ -85,7 +85,7 @@
 ## Закрепление рабочих пространств
 
 - Состояние — только локальное: массив id в `PINNED_WORKSPACES_KEY`, последний закрепленный первым.
-- `decorateWorkspaceHeaders()` проходит по `[data-row-key^="workspace:"]`, находит `.rowActions` и добавляет кнопку `.rs-workspace-pin[data-rs-workspace-pin]` (с `OWNER_ATTR` для HMR), а для закрепленного пространства — метку `.rs-workspace-pin-indicator` после `.projectText`. Клик по кнопке останавливает всплытие, чтобы не сворачивать пространство.
+- `decorateWorkspaceHeaders()` проходит по `[data-row-key^="workspace:"]`, находит `.rowActions` и добавляет кнопку `.rs-workspace-pin[data-rs-workspace-pin]` (с `OWNER_ATTR` для HMR), а для закрепленного пространства — метку `.rs-workspace-pin-indicator` после `.projectText`. Клик по кнопке останавливает всплытие, чтобы не сворачивать пространство. Метка скрывается при `:hover` строки (`[class*="_projectRow"]:hover`) и на touch-устройствах, чтобы не дублировать кнопку.
 - `applyGroupOrder(groups, ranks, pinnedIds)` сортирует pinned-группы первыми внутри каждого родителя (по индексу в `pinnedWorkspaces`), остальные — по busy-rank и свежести; pinned получают `PINNED_GROUP_ORDER_BASE + индекс`. Вложенное закрепленное пространство получает отрицательный order только в своем родителе и не поднимается выше.
 - `applyPinnedWorkspaceOrder()` используется в ручном режиме: после `clearOrder()` поднимаются только pinned-группы.
 - `decorateWorkspacePicker()` находит порталы `[data-menu-popup]` с footer и `.viewport`, при пустом поиске и совпадении количества обёрток `.itemWrap` с числом рабочих пространств расставляет им `style.order` через `workspacePickerOrders()`; доминирующие узлы остаются React-овыми, без переноса DOM.

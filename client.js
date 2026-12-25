@@ -164,6 +164,8 @@
           ".rs-workspace-pin:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
           ".rs-workspace-pin[data-pinned='true']{color:var(--dsw-alias-label-secondary,#cfd3d8)}",
           ".rs-workspace-pin-indicator{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin:0 2px 0 0;color:var(--dsw-alias-label-tertiary,#8a8f98);pointer-events:none}",
+          '@media (hover:hover){[class*="_projectRow"]:hover .rs-workspace-pin-indicator{display:none}}',
+          "@media (hover:none){.rs-workspace-pin-indicator{display:none}}",
           ".rs-recent-head{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;height:28px;margin:0;padding:0 10px 0 8px;border:none;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary,#cfd3d8);font:inherit;font-size:12px;line-height:1.2;text-align:left;cursor:pointer}",
           ".rs-recent-head:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06))}",
           ".rs-recent-head:focus-visible{outline:2px solid var(--dsw-alias-border-l3,rgba(255,255,255,.24));outline-offset:-2px}",
@@ -1719,6 +1721,7 @@
                 indicator.setAttribute("data-rs-workspace-pinned-indicator", workspaceId);
                 indicator.setAttribute("role", "img");
                 indicator.setAttribute("aria-label", translate("pinned.workspaceIndicator"));
+                indicator.setAttribute("title", translate("pinned.workspaceIndicator"));
                 indicator.innerHTML = PIN_SMALL_ICON;
                 var text = typeof header.querySelector === "function"
                   ? header.querySelector('[class*="_projectText"]') : null;
