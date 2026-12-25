@@ -476,6 +476,7 @@ assert.equal(code.indexOf("data-rs-recent-hidden") === -1, true, "host rows are 
 assert.ok(code.indexOf("rs-recent-show") !== -1, "recent rows carry the reveal action");
 assert.ok(code.indexOf("M9.08,13H3") !== -1, "the reveal action uses the Google Symbols read_more path");
 assert.ok(code.indexOf("translate(24 0) scale(-1 1)") !== -1, "the read_more reveal icon is mirrored horizontally");
+assert.ok(code.indexOf('width="16" height="16" viewBox="0 0 24 24" shape-rendering="crispEdges"') !== -1, "the reveal icon is snapped to the 16px grid with crisp edges");
 assert.ok(code.indexOf("M3 3v10") === -1, "the old hand-drawn reveal glyph is gone");
 assert.ok(code.indexOf("revealSessionInTree") !== -1, "the reveal action expands the owning group before scrolling");
 assert.ok(code.indexOf("workspaceAncestors") !== -1, "nested groups are expanded through the path chain");

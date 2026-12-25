@@ -77,7 +77,7 @@
         var PIN_SMALL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
         /* Google Symbols "read_more", mirrored horizontally so the arrow points right. */
         var READ_MORE_PATH = "M9.08,13H3q-0.42,0-0.71-0.29Q2,12.43 2,12t0.29-0.71T3,11H9.08L6.75,8.65Q6.48,8.38 6.46,7.96T6.75,7.25q0.28-0.28 0.7-0.28t0.7,0.28L12.2,11.3q0.3,0.3 0.3,0.7t-0.3,0.7L8.15,16.75q-0.28,0.27-0.69,0.29T6.75,16.75q-0.27-0.27-0.27-0.7t0.27-0.7L9.08,13ZM14,17q-0.42,0-0.71-0.29Q13,16.43 13,16t0.29-0.71T14,15h7q0.43,0 0.71,0.29T22,16t-0.29,0.71T21,17H14Zm0-8q-0.42,0-0.71-0.29T13,8q0-0.43 0.29-0.71T14,7h7q0.43,0 0.71,0.29T22,8q0,0.42-0.29,0.71T21,9H14Zm3,4q-0.43,0-0.71-0.29Q16,12.43 16,12t0.29-0.71T17,11h4q0.43,0 0.71,0.29T22,12t-0.29,0.71T21,13H17Z";
-        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="' + READ_MORE_PATH + '"/></svg>';
+        var REVEAL_ICON = '<svg class="rs-recent-show-icon" width="16" height="16" viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" transform="translate(24 0) scale(-1 1)" d="' + READ_MORE_PATH + '"/></svg>';
         var PINNED_COLLAPSED_KEY = "dsh.recent-sessions.pinnedCollapsed.v1";
         var PINNED_ORDER_KEY = "dsh.recent-sessions.pinnedOrder.v1";
         var PINNED_WORKSPACES_KEY = "dsh.recent-sessions.pinnedWorkspaces.v1";
