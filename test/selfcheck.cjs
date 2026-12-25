@@ -476,7 +476,7 @@ assert.ok(code.indexOf('setAttribute("role", "button")') !== -1, "recent rows ar
 
 /* The virtual group lives above the host groups and only where groups exist. */
 assert.ok(code.indexOf('"data-rs-recent"') !== -1, "the recent section marks its own DOM");
-assert.ok(code.indexOf("order:-1") !== -1, "the recent group is ordered above every host group");
+assert.ok(code.indexOf(".rs-recent{order:-10000") !== -1, "the recent group is ordered above every workspace group");
 assert.ok(code.indexOf("RECENT_PAGE = 5") !== -1, "the recent group starts with five rows");
 assert.equal(code.indexOf("RECENT_WINDOW_MS") === -1, true, "the rolling 24h window was replaced by pagination");
 assert.ok(code.indexOf("rs-recent-footer") !== -1, "the Recent list has a footer");
@@ -571,8 +571,9 @@ assert.ok(code.indexOf("recordsTouchPicker") !== -1, "the observer notices picke
 assert.ok(code.indexOf("applyPinnedWorkspaceOrder") !== -1, "manual view order only lifts pinned workspaces");
 assert.ok(code.indexOf('"pinned.pinWorkspace"') !== -1, "workspace pin labels are localized");
 assert.ok(code.indexOf('"pinned.unpinWorkspace"') !== -1, "workspace unpin labels are localized");
-assert.ok(code.indexOf(".rs-pinned{order:-10000}") !== -1, "pinned panel sits above Recent and pinned groups");
-assert.ok(code.indexOf("PINNED_GROUP_ORDER_BASE = -9000") !== -1, "pinned groups sit above Recent but below the panel");
+assert.ok(code.indexOf(".rs-pinned{order:-20000}") !== -1, "pinned panel sits above Recent and pinned groups");
+assert.ok(code.indexOf("PINNED_GROUP_ORDER_BASE = -9000") !== -1, "pinned groups sit after Recent but before ordinary groups");
+assert.ok(code.indexOf('ROOT_ATTR') !== -1 && code.indexOf("border-bottom") !== -1, "the Recent section carries the separator line above the workspace groups");
 assert.ok(code.indexOf("translateTime") !== -1, "time labels use the host workspace locale binding");
 assert.ok(code.indexOf("time.minutes") !== -1, "time labels ask for the host time bucket templates");
 assert.ok(code.indexOf("primitives.relativeTime") !== -1, "time bucketing uses the host relativeTime helper when available");

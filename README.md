@@ -27,7 +27,7 @@
 ### 3. Закрепление рабочих пространств
 
 - В заголовке рабочего пространства (при наведении) появляется кнопка закрепления; у закрепленного пространства вне наведения видна метка-булавка, а при наведении она скрывается, чтобы не дублировать кнопку открепления.
-- Закрепленные пространства отображаются **выше «Недавних»** (если в списке отображаются пространства), внутри своего уровня.
+- Закрепленные пространства отображаются **после «Недавних» и их разделительной линии**, но первыми среди рабочих пространств (если в списке отображаются пространства).
 - Закрепленное пространство, вложенное в другое пространство, поднимается **только среди соседей внутри родителя** и не переносится на верхний уровень.
 - Закрепленные пространства отображаются в начале меню выбора пространства при начале новой сессии.
 - Состояние закрепления хранится в `localStorage`.
@@ -111,4 +111,4 @@ node test/selfcheck.cjs
 
 ## English summary
 
-Sidebar plugin for DeepSeek Harness: a collapsible **Recent** group (five newest sessions by default, with "Show more sessions" adding five at a time and "Collapse" returning to five), a collapsible **Pinned** group with all pinned sessions and drag-and-drop ordering, pinned workspaces lifted above Recent within their own level and in the workspace picker, workspace groups ordered by their newest session only while the view is sorted by last update, and session titles coloured by state (running with the chat's deep-diving shimmer, finished-unread, waiting). Rows in Recent copy the host row styling; manual view order is left untouched.
+Sidebar plugin for DeepSeek Harness: a collapsible **Recent** group (five newest sessions by default, with "Show more sessions" adding five at a time and "Collapse" returning to five), a collapsible **Pinned** group with all pinned sessions and drag-and-drop ordering, pinned workspaces placed after Recent and its separator but first among the workspace groups (and first in the workspace picker), workspace groups ordered by their newest session only while the view is sorted by last update, and session titles coloured by state (running with the chat's deep-diving shimmer, finished-unread, waiting). Rows in Recent copy the host row styling; manual view order is left untouched.

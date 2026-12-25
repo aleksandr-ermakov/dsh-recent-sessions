@@ -153,8 +153,8 @@
           '[' + STATE_ATTR + '="unread"] [class*="_title"],.rs-recent-row[' + STATE_ATTR + '="unread"] .rs-recent-title{color:var(--dsw-alias-state-success-primary,#3fae6b)}',
           '[' + STATE_ATTR + '="waiting"] [class*="_title"],.rs-recent-row[' + STATE_ATTR + '="waiting"] .rs-recent-title{color:var(--dsw-alias-state-warn-label,#d99a2b)}',
           /* Virtual "Recent" group: plugin-owned markup that imitates one host group. */
-          ".rs-recent{order:-1;flex:0 0 auto;display:flex;flex-direction:column;padding:2px 0 6px;margin:0 0 4px;border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.1))}",
-          ".rs-pinned{order:-10000}",
+          ".rs-recent{order:-10000;flex:0 0 auto;display:flex;flex-direction:column;padding:2px 0 6px;margin:0 0 4px;border-bottom:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.1))}",
+          ".rs-pinned{order:-20000}",
           ".rs-pinned-row[data-dragging='true']{opacity:.5}",
           ".rs-pinned-row[data-drop='before']{box-shadow:inset 0 2px 0 var(--dsw-alias-brand-primary,#4f9df7)}",
           ".rs-pinned-row[data-drop='after']{box-shadow:inset 0 -2px 0 var(--dsw-alias-brand-primary,#4f9df7)}",
@@ -1576,6 +1576,8 @@
 
         /**
          * Keep the virtual "Pinned" group above Recent and the workspace groups.
+         * Pinned workspaces follow Recent (and its separator) but lead the
+         * ordinary workspace groups.
          * It exists only in the grouped views and only while sessions are pinned.
          */
         function pinnedNow() {
