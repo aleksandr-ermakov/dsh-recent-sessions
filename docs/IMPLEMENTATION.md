@@ -77,7 +77,7 @@
 
 - Источник членства: `workspaces.pinnedSessionIds` (массив DSH, самые новые закрепления первыми); отсутствующие в `sessions.byId` id пропускаются.
 - `orderPinnedIds(ids, saved)` возвращает ручной порядок из `localStorage`, подставляя новые закрепления первыми; `movePinnedId()` считает результат drop-before/drop-after.
-- DOM: `div.rs-recent.rs-pinned[data-rs-pinned="true"]` с тем же заголовком/списком/строками, что и «Недавние»; строки дополнительно `[data-rs-pinned-row]` и `draggable="true"`. В заголовке слева всегда виден треугольник сворачивания, а булавка `.rs-pinned-head-pin` вынесена в правый край (та же колонка, что и action-иконки хоста). Панель вставляется в тот же контейнер, что и «Недавние»; её CSS `order:-20000` ставит её выше «Недавних» и pinned-групп.
+- DOM: `div.rs-recent.rs-pinned[data-rs-pinned="true"]` с тем же заголовком/списком/строками, что и «Недавние»; строки дополнительно `[data-rs-pinned-row]` и `draggable="true"`. Панель вставляется в тот же контейнер, что и «Недавние»; её CSS `order:-20000` ставит её выше «Недавних» и pinned-групп.
 - Drag-and-drop: `dragstart`/`dragover`/`drop`/`dragend` на строках; `dragover` рисует `data-drop="before|after"`, `drop` сохраняет порядок в `PINNED_ORDER_KEY` и пересобирает панель, возвращая фокус перетащенной строке.
 - Кнопка «Показать в дереве» в каждой строке идентична «Недавним» (`revealSessionInTree`).
 - Панель показывается только при наличии групп (workspace/tree), то есть скрыта в плоском списке и поиске; обновляется на каждом `sortNow()`/`pinnedNow()` и восстанавливается через `ensurePinned()` в `paintNow()`. Сворачивание хранится в `PINNED_COLLAPSED_KEY`.

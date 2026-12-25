@@ -73,6 +73,7 @@
         var PINNED_GROUP_ORDER_BASE = -9000;
         /* Material "push_pin" glyph for the pinned panel and workspace controls. */
         var PIN_PATH = "M16,9V4h1c0.55,0 1-0.45 1-1s-0.45-1-1-1H7C6.45,2 6,2.45 6,3s0.45,1 1,1h1v5c0,1.66-1.34,3-3,3v2h5.97v7l1,1 1-1v-7H19v-2c-1.66,0-3-1.34-3-3z";
+        var PIN_ICON = '<svg class="rs-recent-history rs-pinned-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
         var PIN_SMALL_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="' + PIN_PATH + '"/></svg>';
         var PINNED_COLLAPSED_KEY = "dsh.recent-sessions.pinnedCollapsed.v1";
         var PINNED_ORDER_KEY = "dsh.recent-sessions.pinnedOrder.v1";
@@ -178,8 +179,6 @@
           ".rs-recent-head:focus-visible .rs-recent-history{display:none}",
           ".rs-recent-head:focus-visible .rs-recent-chevron{display:inline-flex}",
           ".rs-recent-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}",
-          ".rs-pinned-head .rs-recent-chevron{display:inline-flex}",
-          ".rs-pinned-head-pin{flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary,#8a8f98)}",
           /* Sorting is disabled while the view order is Manual; a small pill says so. */
           ".rs-recent-manual{display:none;flex:none;align-items:center;height:16px;padding:0 5px;box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l2,rgba(255,255,255,.14));border-radius:8px;color:var(--dsw-alias-label-tertiary,#8a8f98);font-size:10px;line-height:14px;white-space:nowrap}",
           '.rs-recent[data-manual="true"] .rs-recent-manual{display:inline-flex}',
@@ -1625,16 +1624,11 @@
           head.type = "button";
           head.className = "rs-recent-head rs-pinned-head";
           head.setAttribute("aria-expanded", runtime.pinnedCollapsed ? "false" : "true");
-          head.innerHTML = '<span class="rs-recent-leading" aria-hidden="true">' + TRIANGLE_ICON + '</span>';
+          head.innerHTML = '<span class="rs-recent-leading" aria-hidden="true">' + PIN_ICON + TRIANGLE_ICON + '</span>';
           var label = document.createElement("span");
           label.className = "rs-recent-label";
           label.textContent = translate("pinned.title");
           head.appendChild(label);
-          var pin = document.createElement("span");
-          pin.className = "rs-pinned-head-pin";
-          pin.setAttribute("aria-hidden", "true");
-          pin.innerHTML = PIN_SMALL_ICON;
-          head.appendChild(pin);
           head.addEventListener("click", function (event) {
             if (event !== undefined && typeof event.stopPropagation === "function") event.stopPropagation();
             runtime.pinnedCollapsed = !runtime.pinnedCollapsed;
