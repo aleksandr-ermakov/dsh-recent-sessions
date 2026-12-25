@@ -484,6 +484,8 @@ assert.ok(code.indexOf("paintRecentManual") !== -1, "the badge follows the view 
 assert.ok(code.indexOf('"recent.manual.badge"') !== -1, "the badge text is localized");
 assert.ok(code.indexOf('"recent.manual.hint"') !== -1, "the badge hint is localized");
 assert.ok(code.indexOf("rs-recent-history") !== -1, "the section uses the supplied history icon");
+assert.ok(code.indexOf("rs-pinned-head-pin") !== -1, "the pinned panel pin sits at the trailing edge of its header");
+assert.ok(code.indexOf(".rs-pinned-head .rs-recent-chevron{display:inline-flex}") !== -1, "the pinned header keeps its collapse chevron on the leading edge");
 assert.ok(code.indexOf("rs-recent-leading") !== -1, "both leading glyphs share one 16px slot");
 assert.ok(code.indexOf("border-radius:var(--dsw-radius-md,8px);background:transparent") !== -1, "the header hover matches the host row radius");
 assert.ok(code.indexOf('.rs-recent[data-collapsed="true"] .rs-recent-chevron{transform:rotate(0)}') !== -1, "the triangle points right when the section is collapsed");
