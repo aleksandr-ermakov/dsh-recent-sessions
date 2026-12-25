@@ -386,11 +386,13 @@ assert.equal(t.recentVisibleLimit(3), 20, "batches accumulate five at a time");
 /* Recent is a pure view: it never consumes or mutates the session list. */
 assert.equal(recentFixture.byId.c.title, "  Gamma  ", "selection does not rewrite the snapshot");
 
-/* Ages are localized like the host's own timestamps. */
+/* Ages are localized through the host's workspace time templates (NNmin/NNh/NNd/NNmo/NNy). */
 assert.equal(t.timeText(Date.now(), Date.now()), "сейчас");
-assert.equal(t.timeText(Date.now() - 5 * 60000, Date.now()), "5м");
-assert.equal(t.timeText(Date.now() - 3 * 3600000, Date.now()), "3ч");
-assert.equal(t.timeText(Date.now() - 2 * 86400000, Date.now()), "2д");
+assert.equal(t.timeText(Date.now() - 5 * 60000, Date.now()), "5мин");
+assert.equal(t.timeText(Date.now() - 3 * 3600000, Date.now()), "3h");
+assert.equal(t.timeText(Date.now() - 2 * 86400000, Date.now()), "2d");
+assert.equal(t.timeText(Date.now() - 40 * 86400000, Date.now()), "1mo");
+assert.equal(t.timeText(Date.now() - 400 * 86400000, Date.now()), "1y");
 assert.equal(t.timeText(0, Date.now()), "");
 
 /* Each row's leading marker mirrors the host session row. */
@@ -570,6 +572,9 @@ assert.ok(code.indexOf('"pinned.pinWorkspace"') !== -1, "workspace pin labels ar
 assert.ok(code.indexOf('"pinned.unpinWorkspace"') !== -1, "workspace unpin labels are localized");
 assert.ok(code.indexOf(".rs-pinned{order:-10000}") !== -1, "pinned panel sits above Recent and pinned groups");
 assert.ok(code.indexOf("PINNED_GROUP_ORDER_BASE = -9000") !== -1, "pinned groups sit above Recent but below the panel");
+assert.ok(code.indexOf("translateTime") !== -1, "time labels use the host workspace locale binding");
+assert.ok(code.indexOf("time.minutes") !== -1, "time labels ask for the host time bucket templates");
+assert.ok(code.indexOf("primitives.relativeTime") !== -1, "time bucketing uses the host relativeTime helper when available");
 
 /* A view switch may insert a whole subtree; its sections are not separate records. */
 const unrelated = { nodeType: 1, closest: () => null, getAttribute: () => null, querySelector: () => null };

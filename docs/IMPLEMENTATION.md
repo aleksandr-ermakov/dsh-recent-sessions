@@ -64,6 +64,7 @@
 - DOM: `div.rs-recent[data-rs-recent][data-rs-recent-owner]` → кнопка-заголовок `.rs-recent-head` с ведущим слотом `.rs-recent-leading` (иконка истории + треугольник), подписью и бейджем → `div.rs-recent-list` → строки `div.rs-recent-row[role=button][data-rs-recent-row]` → (при необходимости) `div.rs-recent-footer` с кнопками `.rs-recent-more` и `.rs-recent-collapse`.
 - Заголовок: `.rs-recent-leading` — слот 16×20, как у хостового `.projectRow .slot`. По умолчанию видна иконка истории (Material `history`, path в `HISTORY_ICON`, цвет `currentColor`); при `:hover`/`:focus-visible` она скрывается и показывается заливной треугольник `TRIANGLE_ICON`, повёрнутый на 90° вниз в развёрнутом состоянии и на 0° вправо в свёрнутом — та же замена, что `folder → chevron` в заголовке рабочей области хоста. Радиус фона заголовка — `var(--dsw-radius-md, 8px)`, как у остальных строк навигации.
 - Строка копирует размеры хостовой `.sessionRow`: 32 px, padding хоста (`--dsh-sidebar-row-padding`/`--dsh-sidebar-paint-inset`), title 14/20 px, age 10/16 px, hover-фон и скрытие возраста, фон у открытой сессии (`data-current`, `aria-current` читается из `[data-conversation-session]`). Ведущая 16-px ячейка — реальный слот `.rs-recent-slot` под статус-маркер; она же сохраняет выравнивание названий с основным списком.
+- Возраст: `timeText()` использует `primitives.relativeTime(updatedAt, now)` (модуль `@deepseek-ai/dsh-client-ui-primitives`, при недоступности — идентичный локальный fallback) и шаблоны `time.now/minutes/hours/days/months/years` из хостовой локали `ctx.locale.bind("workspace")`; собственные `recent.now/minutes/hours/days/months/years` — только fallback. Поэтому `NNмин/NNh/NNd/NNmo/NNy` совпадают с общим списком и следуют изменениям локали DSH.
 - Строка — `div[role=button]`, а не `<button>`, чтобы внутри поместить действие. При наведении/фокусе справа появляется `button.rs-recent-show` «Показать в дереве» (`recent.reveal`); на touch-устройствах он виден всегда, а возраст скрывается.
 - Действие `revealSessionInTree(id)`: находит владельца по `workspace.sessionIds`, разворачивает `aria-expanded=false` у его заголовка, а если заголовок не отрендерен — поднимается по цепочке путей (`workspaceAncestors`, граница разделителя учитывается) до ближайшего отрендеренного предка; затем `openSession(id)` выбирает (открывает) сессию, строка перезапрашивается (хост может пересоздать её), после чего `row.focus()` (ставит клавиатурный фокус и позиционирует строку), `scrollIntoView({block:"nearest"})` и короткий `rs-reveal-flash` (CSS-анимация, снимается по `animationend`, без таймеров). Если React коммитит разворот на микрозадачу позже — до 4 повторных попыток через `queueMicrotask`.
 - В ведущей 16-px ячейке каждой строки — тот же маркер, что у строки основного дерева (`SessionStatusDots` → `StateDot`): спиннер 14 px у выполняющейся (трек + дуга, `stroke-width 2`, вращение 1.5 с + «дыхание» дуги 1.5 с, при `prefers-reduced-motion` анимации выключаются), точка 10 px с ядром 6 px (`::after`, `inset:20%`) у ждущей ответа (`warn-primary`) и у непрочитанной (`success-primary`); у спокойной сессии слот пуст — ровно как в дереве, где статус-дот показывается только при `state !== 'idle'`. Маркер перерисовывается идемпотентно на каждом пассе (`paintRecentRowStatus` + `recentRowStatusKind`).
@@ -105,7 +106,8 @@
 
 ## Локализация
 
-- Namespace `recent-sessions`, ключи: `recent.title`, `recent.aria`, `recent.now`, `recent.minute`, `recent.hour`, `recent.day`, `recent.reveal`, `recent.more`, `recent.collapse`, `recent.manual.badge`, `recent.manual.hint`, `pinned.title`, `pinned.aria`, `pinned.pinWorkspace`, `pinned.unpinWorkspace`, `pinned.workspaceIndicator`, `pinned.blankTitle`.
+- Namespace `recent-sessions`, ключи: `recent.title`, `recent.aria`, `recent.now`, `recent.minutes`, `recent.hours`, `recent.days`, `recent.months`, `recent.years`, `recent.reveal`, `recent.more`, `recent.collapse`, `recent.manual.badge`, `recent.manual.hint`, `pinned.title`, `pinned.aria`, `pinned.pinWorkspace`, `pinned.unpinWorkspace`, `pinned.workspaceIndicator`, `pinned.blankTitle`.
+- Время дополнительно читается из хостового namespace `workspace` (`time.now`, `time.minutes`, `time.hours`, `time.days`, `time.months`, `time.years`); этот перевод хранится в `runtime.translateTime` и имеет приоритет над нашими fallback-ключами.
 - Регистрация: `ctx.locale.register(NS, "en"|"ru", dict)` (одиночная форма; typed-форма требует обе базовые локали). В `apply` сохраняется `ctx.locale.bind(NS)` в `runtime.translate`; `translate()` сначала спрашивает хост, затем словарь по `document.documentElement.lang` как fallback.
 - `ctx.locale.subscribe` сбрасывает сигнатуру и перестраивает заголовок при смене языка; подпись/aria входят в сигнатуру, чтобы смена языка пересобрала секцию.
 - Метаданные карточки — `locale/en.json`/`locale/ru.json` (title/description).
@@ -126,6 +128,7 @@
 - ранжирование, `createdAt`-фолбэк, поддерево только в дереве, цепочки, границы путей, архив/сабагент/черновик;
 - идемпотентность `applyGroupOrder`, `clearOrder`, чтение режима вида;
 - состояния и приоритет, параметры перелива, отбор/лимит/возраст «Недавних»;
+- возрастные метки в формате хоста (`сейчас/5мин/3h/2d/1mo/1y`) и статическая проверка использования `workspace.time.*` и `relativeTime`;
 - пагинация «Недавних»: первая страница из 5, `recentVisibleLimit` для 0/1/3 батчей, лимиты 5/10/Infinity;
 - закрепленные сессии: `pinnedItems`/`orderPinnedIds`, новые закрепления первыми, drag-математика `movePinnedId`, отбор всех известных закрепленных;
 - закрепленные пространства: приоритет в `applyGroupOrder`, ручной режим `applyPinnedWorkspaceOrder`, порядок в `workspacePickerOrders`, статическая разметка кнопок/индикатора и пикерных хуков;
@@ -152,6 +155,7 @@
 - Логика ранжирования и записи порядка переписана самостоятельно (без внешней производной основы); README разделён: этот файл — детали, README — пользовательская документация.
 - Поддержка DSH 0.2.x заменена диапазоном `^0.3.0-rc.1`; проверено на 0.3.0-rc.1, 0.3.0-rc.2 и 0.3.0-rc.5.
 - Добавлены панель «Закрепленные» (все закрепленные сессии, drag-and-drop, кнопка перехода) и закрепление рабочих пространств (поднятие в своем уровне, выше «Недавних», в начале меню выбора пространства); требования закреплены в [SPECIFICATION.md](SPECIFICATION.md).
+- Возраст сессий приведён к общему списку DSH: используются хостовый `relativeTime` и шаблоны локали `workspace.time.*` (`NNмин/NNh/NNd/NNmo/NNy`), абсолютные даты для старых сессий больше не показываются.
 
 ## Риски и идеи
 

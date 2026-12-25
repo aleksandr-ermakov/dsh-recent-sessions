@@ -50,6 +50,14 @@
         Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 
         var react = require("react");
+        /* Host relative-time bucketing keeps the Recent/Pinned ages identical
+           to the general session list; the fallback below mirrors it. */
+        var primitives = null;
+        try {
+          primitives = require("@deepseek-ai/dsh-client-ui-primitives/client");
+        } catch (error) {
+          try { primitives = require("@deepseek-ai/dsh-client-ui-primitives"); } catch (error2) { primitives = null; }
+        }
 
         var HEADER_PREFIX = "workspace:";
         var SESSION_PREFIX = "session:";
@@ -91,9 +99,11 @@
           "recent.title": "Recent",
           "recent.aria": "Recent sessions",
           "recent.now": "now",
-          "recent.minute": "m",
-          "recent.hour": "h",
-          "recent.day": "d",
+          "recent.minutes": "{n}min",
+          "recent.hours": "{n}h",
+          "recent.days": "{n}d",
+          "recent.months": "{n}mo",
+          "recent.years": "{n}y",
           "recent.reveal": "Show in tree",
           "recent.more": "Show more sessions",
           "recent.collapse": "Collapse",
@@ -110,9 +120,11 @@
           "recent.title": "Недавние",
           "recent.aria": "Недавние сессии",
           "recent.now": "сейчас",
-          "recent.minute": "м",
-          "recent.hour": "ч",
-          "recent.day": "д",
+          "recent.minutes": "{n}мин",
+          "recent.hours": "{n}h",
+          "recent.days": "{n}d",
+          "recent.months": "{n}mo",
+          "recent.years": "{n}y",
           "recent.reveal": "Показать в дереве",
           "recent.more": "Показать больше сеансов",
           "recent.collapse": "Свернуть",
@@ -220,6 +232,7 @@
         var runtime = {
           ctx: null,
           translate: null,
+          translateTime: null,
           sessions: null,
           workspaces: null,
           statuses: null,
@@ -841,24 +854,64 @@
           return out;
         }
 
-        /** Compact age, localized through the same host namespace as the title. */
+        /** Translate a host workspace time template, falling back to our own. */
+        function timeWord(key, fallbackKey, n) {
+          var params = { n: n };
+          if (runtime.translateTime !== null && runtime.translateTime !== undefined) {
+            try {
+              var host = runtime.translateTime(key, params);
+              if (typeof host === "string" && host !== "" && host !== key) return host;
+            } catch (error) { /* fall through to our dictionary */ }
+          }
+          var template = translate(fallbackKey);
+          if (typeof template !== "string" || template === "") return String(n);
+          return template.indexOf("{n}") !== -1 ? template.replace("{n}", String(n)) : n + template;
+        }
+
+        function timeNowText() {
+          if (runtime.translateTime !== null && runtime.translateTime !== undefined) {
+            try {
+              var host = runtime.translateTime("time.now");
+              if (typeof host === "string" && host !== "" && host !== "time.now") return host;
+            } catch (error) { /* fall through */ }
+          }
+          return translate("recent.now");
+        }
+
+        /**
+         * Compact age matching the host session list exactly: now / NNmin /
+         * NNh / NNd / NNmo / NNy. Bucketing comes from the host's relativeTime
+         * helper when available, and the words come from the host workspace
+         * locale (time.*), so a host locale change is followed automatically.
+         */
         function timeText(updatedAt, now) {
           if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt) || updatedAt <= 0) return "";
           var reference = typeof now === "number" ? now : Date.now();
           var delta = Math.max(0, reference - updatedAt);
-          if (delta < 60000) return translate("recent.now");
-          var minutes = Math.floor(delta / 60000);
-          if (minutes < 60) return minutes + translate("recent.minute");
-          var hours = Math.floor(minutes / 60);
-          if (hours < 24) return hours + translate("recent.hour");
-          var days = Math.floor(hours / 24);
-          if (days < 7) return days + translate("recent.day");
-          try {
-            var language = typeof document !== "undefined" && document.documentElement !== null ? document.documentElement.lang : "";
-            return new Date(updatedAt).toLocaleDateString(language || undefined);
-          } catch (error) {
-            return days + translate("recent.day");
+          var bucket = null;
+          if (primitives !== null && primitives !== undefined && typeof primitives.relativeTime === "function") {
+            try { bucket = primitives.relativeTime(updatedAt, reference); } catch (error) { bucket = null; }
           }
+          if (bucket === null || bucket === undefined) {
+            var minute = 60000;
+            var hour = 3600000;
+            var day = 86400000;
+            if (delta < minute) bucket = { unit: "now", n: 0 };
+            else if (delta < hour) bucket = { unit: "minutes", n: Math.floor(delta / minute) };
+            else if (delta < day) bucket = { unit: "hours", n: Math.floor(delta / hour) };
+            else if (delta < 30 * day) bucket = { unit: "days", n: Math.floor(delta / day) };
+            else if (delta < 365 * day) bucket = { unit: "months", n: Math.floor(delta / (30 * day)) };
+            else bucket = { unit: "years", n: Math.floor(delta / (365 * day)) };
+          }
+          var unit = bucket !== null && bucket !== undefined ? bucket.unit : "now";
+          var n = bucket !== null && bucket !== undefined ? bucket.n : 0;
+          if (unit === "now") return timeNowText();
+          if (unit === "minutes") return timeWord("time.minutes", "recent.minutes", n);
+          if (unit === "hours") return timeWord("time.hours", "recent.hours", n);
+          if (unit === "days") return timeWord("time.days", "recent.days", n);
+          if (unit === "months") return timeWord("time.months", "recent.months", n);
+          if (unit === "years") return timeWord("time.years", "recent.years", n);
+          return timeNowText();
         }
 
         function openSession(sessionId) {
@@ -1953,9 +2006,11 @@
           disposed = false;
           runtime.ctx = ctx;
           runtime.translate = null;
+          runtime.translateTime = null;
           try {
             if (ctx.locale !== null && ctx.locale !== undefined && typeof ctx.locale.bind === "function") {
               runtime.translate = ctx.locale.bind(NS);
+              try { runtime.translateTime = ctx.locale.bind("workspace"); } catch (error) { runtime.translateTime = null; }
             }
           } catch (error) { runtime.translate = null; }
           installCss();
